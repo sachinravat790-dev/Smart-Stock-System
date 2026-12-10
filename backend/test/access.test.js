@@ -18,14 +18,15 @@ test("Owner navigation includes the required Owner areas", () => {
       "Manage Staff",
       "Reports",
       "AI Assistant",
+      "Profile",
     ],
   );
 });
 
-test("Staff navigation is limited to the required Staff areas", () => {
+test("Staff navigation includes the shared Profile area", () => {
   assert.deepEqual(
     staffSections.map(({ label }) => label),
-    ["Quick Sale", "Receive Stock", "Find Product"],
+    ["Quick Sale", "Receive Stock", "Find Product", "Profile"],
   );
 });
 
@@ -45,6 +46,8 @@ test("Owner-only areas are rejected by Staff authorization", () => {
     assert.equal(sectionForRole(section, "staff"), undefined, section);
     assert.ok(sectionForRole(section, "owner"), section);
   }
+  assert.ok(sectionForRole("profile", "owner"));
+  assert.ok(sectionForRole("profile", "staff"));
 });
 
 test("Receive Stock and Find Product are shared while Quick Sale is Staff-only", () => {

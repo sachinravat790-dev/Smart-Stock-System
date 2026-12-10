@@ -19,6 +19,7 @@ import StockAuditPage from "./StockAudit.jsx";
 import PaymentReconciliationPage from "./PaymentReconciliation.jsx";
 import StaffActivityPage from "./StaffActivity.jsx";
 import StaffManagementPage from "./StaffManagement.jsx";
+import ProfilePage from "./Profile.jsx";
 import DashboardPage from "./Dashboard.jsx";
 import ReportsPage from "./Reports.jsx";
 import AIAssistantPage from "./AIAssistant.jsx";
@@ -39,12 +40,14 @@ const ownerSections = [
   { id: "manage-staff", label: "Manage Staff" },
   { id: "reports", label: "Reports" },
   { id: "ai-assistant", label: "AI Assistant" },
+  { id: "profile", label: "Profile" },
 ];
 
 const staffSections = [
   { id: "quick-sale", label: "Quick Sale" },
   { id: "receive-stock", label: "Receive Stock" },
   { id: "find-product", label: "Find Product" },
+  { id: "profile", label: "Profile" },
 ];
 
 function homeForRole(role) {
@@ -392,7 +395,11 @@ function ProtectedArea({ role }) {
         <div className="sidebar-bottom">
           <div className="user-card">
             <div className="user-avatar" aria-hidden="true">
-              {user.name.trim().charAt(0).toUpperCase()}
+              {user.avatar_data ? (
+                <img src={user.avatar_data} alt="" />
+              ) : (
+                user.name.trim().charAt(0).toUpperCase()
+              )}
             </div>
             <div className="user-details">
               <strong>{user.name}</strong>
@@ -492,6 +499,8 @@ function SectionPage() {
                     ? "Phase 5 · Quick Sale"
                     : sectionId === "manage-staff"
                       ? "Shop staff accounts"
+                      : sectionId === "profile"
+                        ? "Account profile"
                       : "Phase 1 · Access ready"}
         </span>
       </div>
@@ -499,6 +508,8 @@ function SectionPage() {
         <div className="content-card muted">Verifying your access…</div>
       ) : status.state === "error" ? (
         <div className="content-card form-error" role="alert">{status.message}</div>
+      ) : sectionId === "profile" ? (
+        <ProfilePage user={user} setUser={setUser} />
       ) : user.role === "owner" && sectionId === "dashboard" ? (
         <DashboardPage />
       ) : user.role === "owner" && sectionId === "inventory" ? (

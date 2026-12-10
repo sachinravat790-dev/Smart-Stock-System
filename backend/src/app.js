@@ -100,6 +100,14 @@ app.use((error, _request, response, _next) => {
     return;
   }
 
+  if (error?.type === "entity.too.large" && error?.status === 413) {
+    response.status(413).json({
+      success: false,
+      error: "Request body is too large.",
+    });
+    return;
+  }
+
   console.error(
     "Request failed:",
     error.code ?? error.name ?? "unknown server error",

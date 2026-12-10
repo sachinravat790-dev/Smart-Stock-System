@@ -11,12 +11,14 @@ export const ownerSections = [
   { id: "manage-staff", label: "Manage Staff" },
   { id: "reports", label: "Reports" },
   { id: "ai-assistant", label: "AI Assistant" },
+  { id: "profile", label: "Profile" },
 ];
 
 export const staffSections = [
   { id: "quick-sale", label: "Quick Sale" },
   { id: "receive-stock", label: "Receive Stock" },
   { id: "find-product", label: "Find Product" },
+  { id: "profile", label: "Profile" },
 ];
 
 export function sectionForRole(sectionId, role) {

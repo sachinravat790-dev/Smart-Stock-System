@@ -9,6 +9,7 @@ import { sectionForRole } from "./access.js";
 import { recordStaffActivity } from "./staff-activity.js";
 import { validateOwnerRegistration } from "./registration-validation.js";
 import { validateStaffAccount } from "./staff-user-validation.js";
+import { validateProfileUpdate } from "./profile-validation.js";
 
 export const authRouter = Router();
 
@@ -133,8 +134,10 @@ authRouter.post(
         user: {
           id: user.id,
           name: user.name,
+          email: normalizedEmail,
           role: user.role,
           shop_name: shopName,
+          avatar_data: null,
         },
         redirectTo: "/owner/dashboard",
       });
@@ -191,8 +194,9 @@ authRouter.post("/login", loginLimiter, async (request, response, next) => {
     }
 
     const result = await databasePool.query(
-      `SELECT user_row.id, user_row.name, user_row.password_hash,
-              user_row.role, user_row.shop_id, shop.shop_name
+      `SELECT user_row.id, user_row.name, user_row.email,
+              user_row.password_hash, user_row.role, user_row.shop_id,
+              user_row.avatar_data, user_row.created_at, shop.shop_name
        FROM public.users AS user_row
        JOIN public.shops AS shop ON shop.shop_id = user_row.shop_id
        WHERE user_row.email = $1`,
@@ -239,8 +243,11 @@ authRouter.post("/login", loginLimiter, async (request, response, next) => {
       user: {
         id: user.id,
         name: user.name,
+        email: user.email,
         role: user.role,
         shop_name: user.shop_name,
+        avatar_data: user.avatar_data,
+        created_at: user.created_at,
       },
       redirectTo: user.role === "owner" ? "/owner/dashboard" : "/staff/quick-sale",
     });
@@ -249,16 +256,91 @@ authRouter.post("/login", loginLimiter, async (request, response, next) => {
   }
 });
 
-authRouter.get("/me", requireUser, (request, response) => {
-  response.json({
-    success: true,
-    user: {
-      id: request.authUser.id,
-      name: request.authUser.name,
-      role: request.authUser.role,
-      shop_name: request.authUser.shop_name,
-    },
-  });
+authRouter.get("/me", requireUser, async (request, response, next) => {
+  try {
+    const result = await databasePool.query(
+      `SELECT email, avatar_data, created_at
+       FROM public.users
+       WHERE id = $1 AND shop_id = $2`,
+      [request.authUser.id, request.authUser.shop_id],
+    );
+    const profile = result.rows[0];
+    if (!profile) {
+      response.status(401).json({
+        success: false,
+        error: "Authentication is required.",
+      });
+      return;
+    }
+
+    response.json({
+      success: true,
+      user: {
+        id: request.authUser.id,
+        name: request.authUser.name,
+        email: profile.email,
+        role: request.authUser.role,
+        shop_name: request.authUser.shop_name,
+        avatar_data: profile.avatar_data,
+        created_at: profile.created_at,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.get("/profile", requireUser, async (request, response, next) => {
+  try {
+    const result = await databasePool.query(
+      `SELECT user_row.id, user_row.name, user_row.email, user_row.role,
+              user_row.avatar_data, user_row.created_at, shop.shop_name
+       FROM public.users AS user_row
+       JOIN public.shops AS shop ON shop.shop_id = user_row.shop_id
+       WHERE user_row.id = $1 AND user_row.shop_id = $2`,
+      [request.authUser.id, request.authUser.shop_id],
+    );
+    const profile = result.rows[0];
+    if (!profile) {
+      response.status(404).json({ success: false, error: "Profile not found." });
+      return;
+    }
+
+    response.json({ success: true, profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.patch("/profile", requireUser, async (request, response, next) => {
+  const validation = validateProfileUpdate(request.body);
+  if (!validation.valid) {
+    response.status(400).json({ success: false, error: validation.error });
+    return;
+  }
+
+  try {
+    const { name, avatar_data: avatarData } = validation.profile;
+    const result = await databasePool.query(
+      `UPDATE public.users
+       SET name = $3, avatar_data = $4
+       WHERE id = $1 AND shop_id = $2
+       RETURNING id, name, email, role, avatar_data, created_at`,
+      [request.authUser.id, request.authUser.shop_id, name, avatarData],
+    );
+    const profile = result.rows[0];
+    if (!profile) {
+      response.status(404).json({ success: false, error: "Profile not found." });
+      return;
+    }
+
+    response.json({
+      success: true,
+      profile: { ...profile, shop_name: request.authUser.shop_name },
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 authRouter.get(

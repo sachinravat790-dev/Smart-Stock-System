@@ -99,6 +99,10 @@ Composite foreign keys prevent records such as sale items, receiving history,
 and activity logs from linking to another shop's users or products. Barcode
 and payment-reconciliation uniqueness are enforced per shop.
 
+Migration 011 adds a bounded `users.avatar_data` field for each user's
+compressed profile photo. Photos are resized to JPEG in the browser before
+being saved.
+
 Create real accounts interactively with:
 
 ```sh

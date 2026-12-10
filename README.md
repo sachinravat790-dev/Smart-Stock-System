@@ -219,8 +219,9 @@ npm --prefix backend run user:reset-staff
 ## Phase 1 access
 
 - Owner navigation: Dashboard, Inventory, Receive Stock, Sales, Find Product,
-  Expiry, Audit, Payments, Staff Activity, Manage Staff, Reports, AI Assistant.
-- Staff navigation: Quick Sale, Receive Stock, Find Product.
+  Expiry, Audit, Payments, Staff Activity, Manage Staff, Reports, AI Assistant,
+  Profile.
+- Staff navigation: Quick Sale, Receive Stock, Find Product, Profile.
 - Login sessions and the section authorization API are enforced by the backend.
 - `POST /api/auth/register` creates one new shop workspace and its Owner;
   returning users sign in with their existing account.
@@ -232,6 +233,14 @@ npm --prefix backend run user:reset-staff
   described in Phases 2–4; Quick Sale, alerts, stock audit, and payment
   reconciliation are implemented. Manage Staff and Staff Activity are
   functional Owner tools.
+
+## Profile
+
+Owners and Staff can update their display name and profile photo. Photos are
+resized to a small JPEG in the browser and stored with the user's account;
+email, shop, and account type are shown as read-only details. Apply database
+migration 011 with `npm --prefix backend run db:migrate` before deploying the
+profile API.
 
 ## Phase 2 product inventory
 

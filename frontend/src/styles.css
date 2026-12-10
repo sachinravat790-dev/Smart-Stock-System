@@ -143,7 +143,8 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
 .nav-indicator { width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 3px; opacity: .8; }
 .sidebar-bottom { margin-top: auto; }
 .user-card { display: flex; align-items: center; gap: 10px; padding: 13px 8px; border-top: 1px solid #edf1f2; }
-.user-avatar { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: #eef4f4; color: #34525c; font-size: 13px; font-weight: 750; }
+.user-avatar { display: grid; width: 34px; height: 34px; overflow: hidden; place-items: center; border-radius: 50%; background: #eef4f4; color: #34525c; font-size: 13px; font-weight: 750; }
+.user-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .user-details { display: grid; min-width: 0; gap: 3px; }
 .user-details strong { overflow: hidden; color: #263d46; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .user-details span { color: #829399; font-size: 11px; text-transform: capitalize; }
@@ -519,6 +520,29 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
 .staff-list-section { display: grid; gap: 14px; min-width: 0; }
 .staff-list-section .activity-section-heading h3 { margin: 0; color: #263d46; font-size: 16px; }
 .staff-list-section .activity-section-heading .secondary-button { min-height: 36px; margin: 0; padding: 0 12px; }
+.profile-page { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(250px, .8fr); align-items: start; gap: 18px; }
+.profile-page > .inventory-error, .profile-page > .staff-success { grid-column: 1 / -1; margin: 0; }
+.profile-card { display: grid; align-content: start; gap: 22px; }
+.profile-heading { display: flex; align-items: center; gap: 16px; }
+.profile-heading h2 { margin: 0 0 8px; color: #263d46; }
+.profile-avatar { display: grid; width: 82px; height: 82px; flex: 0 0 auto; overflow: hidden; place-items: center; border: 1px solid #dce5e8; border-radius: 50%; background: #eef4f4; color: #34525c; font-size: 28px; font-weight: 750; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-form { display: grid; gap: 16px; }
+.profile-field, .profile-photo-field { display: grid; gap: 7px; color: #536a72; font-size: 12px; font-weight: 700; }
+.profile-field input { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid #dce5e8; border-radius: 9px; outline: none; color: #243c45; font: inherit; font-size: 13px; }
+.profile-field input:focus { border-color: #28a773; box-shadow: 0 0 0 3px rgb(40 167 115 / 10%); }
+.profile-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.profile-file-button { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.profile-file-button input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; }
+.profile-file-button:focus-within { outline: 2px solid #28a773; outline-offset: 3px; }
+.profile-photo-field small { color: #829399; font-size: 11px; font-weight: 400; line-height: 1.5; }
+.profile-save { width: fit-content; min-width: 150px; margin-top: 0; padding: 0 16px; }
+.profile-details-card h3 { margin: 0 0 12px; color: #263d46; font-size: 16px; }
+.profile-details { display: grid; margin: 0; }
+.profile-details > div { display: grid; gap: 5px; padding: 12px 0; border-bottom: 1px solid #edf1f2; }
+.profile-details dt { color: #829399; font-size: 11px; }
+.profile-details dd { margin: 0; color: #304a52; font-size: 13px; overflow-wrap: anywhere; }
+.profile-note { margin: 16px 0 0; font-size: 11px !important; }
 
 @media (max-width: 760px) {
   .sidebar { width: 205px; }
@@ -603,6 +627,8 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
   .activity-detail-grid { grid-template-columns: 1fr; gap: 5px; }
   .activity-detail-grid dd { margin-bottom: 8px; }
   .staff-create-form .primary-button { width: 100%; }
+  .profile-page { grid-template-columns: 1fr; }
+  .profile-save { width: 100%; }
   .payment-filter-form { align-items: stretch; flex-direction: column; }
   .payment-filter-form label { min-width: 0; }
   .payment-apply, .payment-submit { width: 100%; }
