@@ -510,6 +510,15 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
 .activity-detail-grid dt { color: #70858c; }
 .activity-detail-grid dd { margin: 0; color: #263d46; overflow-wrap: anywhere; }
 .activity-detail-grid pre { max-height: 220px; overflow: auto; margin: 0; padding: 10px; border-radius: 8px; background: #f3f6f8; color: #39525c; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.staff-management { display: grid; gap: 18px; }
+.staff-management .content-card > h2 { margin-bottom: 8px; }
+.staff-management .content-card > p { margin: 0 0 18px; }
+.staff-create-form { max-width: 560px; }
+.staff-create-form .primary-button { width: fit-content; min-width: 190px; padding: 0 16px; }
+.staff-success { margin: 0; color: #16724c; font-size: 13px; line-height: 1.5; }
+.staff-list-section { display: grid; gap: 14px; min-width: 0; }
+.staff-list-section .activity-section-heading h3 { margin: 0; color: #263d46; font-size: 16px; }
+.staff-list-section .activity-section-heading .secondary-button { min-height: 36px; margin: 0; padding: 0 12px; }
 
 @media (max-width: 760px) {
   .sidebar { width: 205px; }
@@ -593,6 +602,7 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
   .activity-pagination > div { width: 100%; justify-content: space-between; }
   .activity-detail-grid { grid-template-columns: 1fr; gap: 5px; }
   .activity-detail-grid dd { margin-bottom: 8px; }
+  .staff-create-form .primary-button { width: 100%; }
   .payment-filter-form { align-items: stretch; flex-direction: column; }
   .payment-filter-form label { min-width: 0; }
   .payment-apply, .payment-submit { width: 100%; }

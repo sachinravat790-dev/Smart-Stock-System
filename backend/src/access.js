@@ -8,6 +8,7 @@ export const ownerSections = [
   { id: "audit", label: "Audit" },
   { id: "payments", label: "Payments" },
   { id: "staff-activity", label: "Staff Activity" },
+  { id: "manage-staff", label: "Manage Staff" },
   { id: "reports", label: "Reports" },
   { id: "ai-assistant", label: "AI Assistant" },
 ];

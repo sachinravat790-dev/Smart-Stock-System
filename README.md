@@ -193,9 +193,13 @@ signup creates a new private workspace and its Owner account together, then
 signs the Owner in. Existing records are preserved in **Existing SmartStock
 Shop**; new shop accounts cannot view or modify those records.
 
-Additional Owner and Staff accounts can be created for a selected shop from an
-interactive terminal. The password is entered without terminal echo and is
-stored only as a bcrypt hash:
+Owners can add Staff accounts from the **Manage Staff** page in the website.
+The Owner sets the Staff member's name, email, and temporary password. The new
+account is limited to that Owner's shop, and its activity appears on the
+**Staff Activity** page. Passwords are stored only as bcrypt hashes.
+
+Administrators can still create an account from an interactive terminal when
+needed. The password is entered without terminal echo:
 
 ```sh
 npm --prefix backend run user:create
@@ -215,17 +219,19 @@ npm --prefix backend run user:reset-staff
 ## Phase 1 access
 
 - Owner navigation: Dashboard, Inventory, Receive Stock, Sales, Find Product,
-  Expiry, Audit, Payments, Staff Activity, Reports, AI Assistant.
+  Expiry, Audit, Payments, Staff Activity, Manage Staff, Reports, AI Assistant.
 - Staff navigation: Quick Sale, Receive Stock, Find Product.
 - Login sessions and the section authorization API are enforced by the backend.
 - `POST /api/auth/register` creates one new shop workspace and its Owner;
   returning users sign in with their existing account.
+- Owner-only `GET` and `POST /api/auth/staff` list and create Staff accounts
+  for the authenticated Owner's shop.
 - Every business API, report, dashboard, activity list, and AI fact query is
   scoped to the authenticated user's shop.
 - Inventory, Receive Stock, and Find Product now have the functionality
   described in Phases 2–4; Quick Sale, alerts, stock audit, and payment
-  reconciliation are implemented. Other sections remain access-control
-  placeholders.
+  reconciliation are implemented. Manage Staff and Staff Activity are
+  functional Owner tools.
 
 ## Phase 2 product inventory
 

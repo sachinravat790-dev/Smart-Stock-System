@@ -18,6 +18,7 @@ import QuickSalePage from "./QuickSale.jsx";
 import StockAuditPage from "./StockAudit.jsx";
 import PaymentReconciliationPage from "./PaymentReconciliation.jsx";
 import StaffActivityPage from "./StaffActivity.jsx";
+import StaffManagementPage from "./StaffManagement.jsx";
 import DashboardPage from "./Dashboard.jsx";
 import ReportsPage from "./Reports.jsx";
 import AIAssistantPage from "./AIAssistant.jsx";
@@ -35,6 +36,7 @@ const ownerSections = [
   { id: "audit", label: "Audit" },
   { id: "payments", label: "Payments" },
   { id: "staff-activity", label: "Staff Activity" },
+  { id: "manage-staff", label: "Manage Staff" },
   { id: "reports", label: "Reports" },
   { id: "ai-assistant", label: "AI Assistant" },
 ];
@@ -488,7 +490,9 @@ function SectionPage() {
                   ? "Phase 2 · Inventory"
                   : sectionId === "sales"
                     ? "Phase 5 · Quick Sale"
-                    : "Phase 1 · Access ready"}
+                    : sectionId === "manage-staff"
+                      ? "Shop staff accounts"
+                      : "Phase 1 · Access ready"}
         </span>
       </div>
       {status.state === "loading" ? (
@@ -507,6 +511,8 @@ function SectionPage() {
         <PaymentReconciliationPage />
       ) : user.role === "owner" && sectionId === "staff-activity" ? (
         <StaffActivityPage />
+      ) : user.role === "owner" && sectionId === "manage-staff" ? (
+        <StaffManagementPage />
       ) : user.role === "owner" && sectionId === "reports" ? (
         <ReportsPage />
       ) : user.role === "owner" && sectionId === "ai-assistant" ? (

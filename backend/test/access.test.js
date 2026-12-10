@@ -15,6 +15,7 @@ test("Owner navigation includes the required Owner areas", () => {
       "Audit",
       "Payments",
       "Staff Activity",
+      "Manage Staff",
       "Reports",
       "AI Assistant",
     ],
@@ -37,6 +38,7 @@ test("Owner-only areas are rejected by Staff authorization", () => {
     "audit",
     "payments",
     "staff-activity",
+    "manage-staff",
     "reports",
     "ai-assistant",
   ]) {

@@ -8,6 +8,7 @@ import { requireUser } from "./auth-middleware.js";
 import { sectionForRole } from "./access.js";
 import { recordStaffActivity } from "./staff-activity.js";
 import { validateOwnerRegistration } from "./registration-validation.js";
+import { validateStaffAccount } from "./staff-user-validation.js";
 
 export const authRouter = Router();
 
@@ -30,6 +31,17 @@ const registerLimiter = rateLimit({
   message: {
     success: false,
     error: "Too many registration attempts. Please try again later.",
+  },
+});
+
+const staffAccountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: "Too many staff account requests. Please try again later.",
   },
 });
 const timingHash = bcrypt.hashSync(randomBytes(32).toString("hex"), 12);
@@ -249,6 +261,69 @@ authRouter.get("/me", requireUser, (request, response) => {
   });
 });
 
+authRouter.get(
+  "/staff",
+  requireUser,
+  requireOwner,
+  async (request, response, next) => {
+    try {
+      const result = await databasePool.query(
+        `SELECT id, name, email, created_at
+         FROM public.users
+         WHERE shop_id = $1 AND role = 'staff'
+         ORDER BY created_at DESC, name`,
+        [request.authUser.shop_id],
+      );
+
+      response.json({ success: true, staff: result.rows });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+authRouter.post(
+  "/staff",
+  requireUser,
+  requireOwner,
+  staffAccountLimiter,
+  async (request, response, next) => {
+    const validation = validateStaffAccount(request.body);
+    if (!validation.valid) {
+      response.status(400).json({ success: false, error: validation.error });
+      return;
+    }
+
+    const { name, email, password } = validation.staff;
+
+    try {
+      const passwordHash = await bcrypt.hash(password, 12);
+      const result = await databasePool.query(
+        `INSERT INTO public.users
+          (shop_id, name, email, password_hash, role)
+         VALUES ($1, $2, $3, $4, 'staff')
+         RETURNING id, name, email, created_at`,
+        [request.authUser.shop_id, name, email, passwordHash],
+      );
+
+      response.status(201).json({
+        success: true,
+        staff: result.rows[0],
+      });
+    } catch (error) {
+      if (error.code === "23505") {
+        response.status(409).json({
+          success: false,
+          error: "An account with this email already exists.",
+        });
+        return;
+      }
+
+      next(error);
+    }
+  },
+);
+
 authRouter.post("/logout", (request, response, next) => {
   if (!request.session) {
     response.clearCookie("smartstock.sid");
@@ -287,6 +362,18 @@ authRouter.post("/logout", (request, response, next) => {
     response.status(200).json({ success: true });
   });
 });
+
+function requireOwner(request, response, next) {
+  if (request.authUser?.role !== "owner") {
+    response.status(403).json({
+      success: false,
+      error: "Owner access is required.",
+    });
+    return;
+  }
+
+  next();
+}
 
 authRouter.get("/sections/:sectionId", requireUser, (request, response) => {
   const section = sectionForRole(request.params.sectionId, request.authUser.role);
