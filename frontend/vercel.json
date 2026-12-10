@@ -3,6 +3,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://smart-stock-system-4qmx.onrender.com/api/:path*"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/"
     }
   ]
 }
