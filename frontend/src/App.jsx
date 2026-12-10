@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   BrowserRouter,
+  Link,
   Navigate,
   NavLink,
   Outlet,
@@ -23,6 +24,7 @@ import ProfilePage from "./Profile.jsx";
 import DashboardPage from "./Dashboard.jsx";
 import ReportsPage from "./Reports.jsx";
 import AIAssistantPage from "./AIAssistant.jsx";
+import LandingPage from "./LandingPage.jsx";
 import { apiFetch } from "./api.js";
 
 const AuthContext = createContext(null);
@@ -148,7 +150,7 @@ export default function App() {
               <Route path=":sectionId" element={<SectionPage />} />
             </Route>
           </Route>
-          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/" element={<LandingRoute />} />
           <Route path="*" element={<HomeRedirect />} />
         </Routes>
       </AuthProvider>
@@ -159,7 +161,15 @@ export default function App() {
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <LoadingState />;
-  return <Navigate to={user ? homeForRole(user.role) : "/login"} replace />;
+  return <Navigate to={user ? homeForRole(user.role) : "/"} replace />;
+}
+
+function LandingRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingState />;
+  return user
+    ? <Navigate to={homeForRole(user.role)} replace />
+    : <LandingPage />;
 }
 
 function RequireSession() {
@@ -191,7 +201,9 @@ function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [registerMode, setRegisterMode] = useState(false);
+  const [registerMode, setRegisterMode] = useState(
+    () => new URLSearchParams(location.search).get("mode") === "register",
+  );
   const [shopName, setShopName] = useState("");
   const [name, setName] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -254,6 +266,7 @@ function LoginPage() {
   return (
     <main className="center-page">
       <section className="login-card">
+        <Link className="login-back-link" to="/">← Back to overview</Link>
         <BrandMark />
         <p className="eyebrow">SmartStock workspace</p>
         <h1>{registerMode ? "Create Shop Account" : "Welcome back"}</h1>

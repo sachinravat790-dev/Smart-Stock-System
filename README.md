@@ -4,6 +4,10 @@ SmartStock is a multi-shop inventory application. Each shopkeeper creates a
 private workspace with an Owner account; authenticated backend APIs keep
 inventory and business records isolated by shop.
 
+The public home page explains SmartStock's shop-management features before
+visitors create an account. Visitors can explore the overview, create a shop
+account, or sign in to an existing workspace.
+
 ## Technology stack
 
 - Frontend: React, Vite, and Tesseract.js for in-browser label OCR
