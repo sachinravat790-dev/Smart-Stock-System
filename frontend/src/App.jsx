@@ -178,14 +178,86 @@ function LoginRoute() {
 }
 
 function LoginPage() {
-  const { login } = useAuth();
+  const { login, setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [setupChecked, setSetupChecked] = useState(false);
+  const [setupError, setSetupError] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [registerMode, setRegisterMode] = useState(false);
+  const [name, setName] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function checkSetupStatus() {
+      try {
+        const response = await apiFetch("/api/auth/setup-status");
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || "Could not check account setup.");
+        }
+        if (active) setSetupRequired(result.setupRequired === true);
+      } catch {
+        if (active) {
+          setSetupError("Could not check account setup. Refresh the page to try again, or sign in.");
+        }
+      } finally {
+        if (active) setSetupChecked(true);
+      }
+    }
+
+    void checkSetupStatus();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleRegister(event) {
+    event.preventDefault();
+    setError("");
+
+    if (!name.trim()) {
+      setError("Please enter your name.");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await apiFetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Registration failed.");
+
+      setUser(result.user);
+      navigate("/owner/dashboard", { replace: true });
+    } catch (registerError) {
+      setError(registerError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -206,9 +278,28 @@ function LoginPage() {
       <section className="login-card">
         <BrandMark />
         <p className="eyebrow">SmartStock workspace</p>
-        <h1>Welcome back</h1>
-        <p className="muted">Sign in to continue to your shop.</p>
-        <form className="login-form" onSubmit={handleSubmit}>
+        <h1>{registerMode ? "Create Owner Account" : "Welcome back"}</h1>
+        <p className="muted">
+          {registerMode
+            ? "Set up the first owner account for your shop."
+            : "Sign in to continue to your shop."}
+        </p>
+        {setupError && <p className="form-error" role="alert">{setupError}</p>}
+        <form className="login-form" onSubmit={registerMode ? handleRegister : handleSubmit}>
+          {registerMode && (
+            <>
+              <label htmlFor="name">Full name</label>
+              <input
+                id="name"
+                type="text"
+                autoComplete="name"
+                maxLength={120}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+              />
+            </>
+          )}
           <label htmlFor="email">Email</label>
           <input
             id="email"
@@ -238,10 +329,41 @@ function LoginPage() {
               {showPassword ? "Hide" : "Show"}
             </button>
           </div>
+          {registerMode && (
+            <>
+              <label htmlFor="confirmPassword">Confirm password</label>
+              <input
+                id="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                required
+              />
+            </>
+          )}
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="primary-button" disabled={submitting}>
-            {submitting ? "Signing in…" : "Sign in"}
+            {submitting
+              ? registerMode
+                ? "Creating account…"
+                : "Signing in…"
+              : registerMode
+                ? "Create Owner Account"
+                : "Sign in"}
           </button>
+          {setupChecked && setupRequired && (
+            <button
+              type="button"
+              className="register-toggle"
+              onClick={() => {
+                setRegisterMode((current) => !current);
+                setError("");
+              }}
+            >
+              {registerMode ? "Back to Sign in" : "First time here? Create Owner Account"}
+            </button>
+          )}
         </form>
       </section>
     </main>

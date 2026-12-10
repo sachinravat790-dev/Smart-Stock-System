@@ -42,6 +42,7 @@ Smart-Stock-System/
 │   │   ├── staff-activity.js
 │   │   ├── receiving-validation.js
 │   │   ├── receiving.js
+│   │   ├── registration-validation.js
 │   │   ├── sales-validation.js
 │   │   ├── sales.js
 │   │   ├── stock-audit-validation.js
@@ -49,6 +50,7 @@ Smart-Stock-System/
 │   │   └── server.js
 │   ├── test/
 │   │   ├── access.test.js
+│   │   ├── registration-validation.test.js
 │   │   ├── location-validation.test.js
 │   │   ├── product-validation.test.js
 │   │   ├── product-assistant-validation.test.js
@@ -183,15 +185,21 @@ Apply the ordered database migrations for the implemented schemas:
 npm --prefix backend run db:migrate
 ```
 
-Create real Owner and Staff accounts from an interactive terminal. The
-password is entered without terminal echo and is stored only as a bcrypt hash:
+On the first website visit, if no Owner account exists, the login page offers
+**Create Owner Account**. Creating this first account signs the Owner in.
+Afterward, public Owner registration is disabled and visitors use the login
+form. The backend checks this again inside a transaction, so simultaneous
+first-time registrations cannot create multiple Owners.
+
+Additional Owner and Staff accounts can be created from an interactive
+terminal. The password is entered without terminal echo and is stored only as
+a bcrypt hash:
 
 ```sh
 npm --prefix backend run user:create
 ```
 
 The command asks for a name, email, role (`owner` or `staff`), and password.
-There is no public registration endpoint.
 
 To reset the password hash for the single Staff account without changing its
 email, name, or role, use this command in an interactive terminal. Password
@@ -207,6 +215,9 @@ npm --prefix backend run user:reset-staff
   Expiry, Audit, Payments, Staff Activity, Reports, AI Assistant.
 - Staff navigation: Quick Sale, Receive Stock, Find Product.
 - Login sessions and the section authorization API are enforced by the backend.
+- `GET /api/auth/setup-status` exposes only whether the initial Owner setup is
+  still needed. `POST /api/auth/register` creates the first Owner only; later
+  visitors sign in, and new Staff accounts are created by the Owner.
 - Inventory, Receive Stock, and Find Product now have the functionality
   described in Phases 2–4; Quick Sale, alerts, stock audit, and payment
   reconciliation are implemented. Other sections remain access-control
