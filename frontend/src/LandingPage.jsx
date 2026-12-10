@@ -3,51 +3,93 @@ import { Link } from "react-router-dom";
 const features = [
   {
     number: "01",
-    title: "Know what is on your shelves",
+    title: "Shop dashboard",
     description:
-      "Keep product details, barcodes, locations, and stock levels together. Search by voice in Hindi or English and hear where an item is stored.",
+      "See today's sales, stock position, items needing attention, and recent shop activity at a glance.",
   },
   {
     number: "02",
-    title: "Record every delivery",
+    title: "Product catalogue & inventory",
     description:
-      "Receive stock with quantities, supplier details, and a history your team can refer back to.",
+      "Save product names, barcodes, categories, brands, prices, stock levels, minimum quantities, and expiry dates. Add details with a label photo or voice.",
   },
   {
     number: "03",
-    title: "Move through sales faster",
+    title: "Receive stock",
     description:
-      "Find products by barcode or name, build a sale, and keep stock counts in sync with checkout.",
+      "Record delivered quantities, supplier and purchase details, update inventory, and refer back to receiving history.",
   },
   {
     number: "04",
-    title: "Keep your team in sync",
+    title: "Find products & locations",
     description:
-      "Give Staff their own sign-in. Owners can review recorded activity and see what is happening in the shop.",
+      "Search by name, barcode, category, or brand. Set rack and shelf locations, then ask by voice in Hindi/Hinglish or English and hear the saved location.",
   },
   {
     number: "05",
-    title: "Make clearer decisions",
+    title: "Quick sale & sales history",
     description:
-      "Use shop dashboards and reports to understand sales, stock, and activity. Ask the Smart Assistant for a summary.",
+      "Find items by barcode or name, build a cart, record payment, and keep stock in sync. Review completed sales later.",
+  },
+  {
+    number: "06",
+    title: "Low-stock & expiry alerts",
+    description:
+      "See products below their minimum stock and items that are expired or expiring soon, with dates and quantities to help prioritize.",
+  },
+  {
+    number: "07",
+    title: "Stock audit",
+    description:
+      "Record physical counts and compare them with expected stock. Review matches, overages, and unaccounted quantities; an audit does not silently change inventory.",
+  },
+  {
+    number: "08",
+    title: "Payment reconciliation",
+    description:
+      "Compare recorded sales with actual collections by date range and payment method. Save differences for review without guessing their cause.",
+  },
+  {
+    number: "09",
+    title: "Staff accounts & activity",
+    description:
+      "Owners create shop-specific Staff logins and can review a chronological record of staff actions. Staff use their own sign-in.",
+  },
+  {
+    number: "10",
+    title: "Reports & analytics",
+    description:
+      "Review sales, product performance, inventory, receiving, and audit summaries over useful date ranges.",
+  },
+  {
+    number: "11",
+    title: "AI business assistant",
+    description:
+      "Owners can ask questions about current shop records, such as restocking, expiry, sales, and mismatches. Answers are read-only.",
+  },
+  {
+    number: "12",
+    title: "Private shop & profile",
+    description:
+      "Each shop has its own private workspace. Owners and Staff can maintain their profile details and picture.",
   },
 ];
 
 const steps = [
   {
     number: "01",
-    title: "Create your shop",
-    description: "Set up an Owner account and get a private workspace for your business.",
+    title: "Owner creates the shop",
+    description: "Register the Owner account and start a private workspace for your business.",
   },
   {
     number: "02",
     title: "Add products and stock",
-    description: "Build your catalog, organize locations, and record incoming stock.",
+    description: "Build the catalogue, enter starting stock, and set rack and shelf locations.",
   },
   {
     number: "03",
-    title: "Bring your team in",
-    description: "Add Staff accounts, make sales, and keep an eye on activity and reports.",
+    title: "Invite your Staff",
+    description: "Create Staff logins so the team can receive stock, find products, and make sales.",
   },
 ];
 
@@ -121,8 +163,8 @@ export default function LandingPage() {
           </Link>
           <nav className="landing-nav" aria-label="Main navigation">
             <a href="#features">Features</a>
+            <a href="#roles">Owner &amp; Staff</a>
             <a href="#how-it-works">How it works</a>
-            <a href="#for-your-shop">For your shop</a>
           </nav>
           <div className="landing-header-actions">
             <Link className="landing-signin" to="/login">Sign in</Link>
@@ -146,7 +188,7 @@ export default function LandingPage() {
                   Create your shop <span aria-hidden="true">→</span>
                 </Link>
                 <a className="landing-button secondary" href="#features">
-                  Explore SmartStock
+                  Explore all features
                 </a>
               </div>
               <div className="landing-trust-row">
@@ -169,9 +211,9 @@ export default function LandingPage() {
         <section className="landing-section landing-features" id="features">
           <div className="landing-container">
             <div className="landing-section-heading">
-              <p className="landing-section-kicker">One workspace, the essentials covered</p>
-              <h2>From the storeroom to the sale.</h2>
-              <p>SmartStock brings the important parts of running a shop into one clear view.</p>
+              <p className="landing-section-kicker">Explore SmartStock before you sign up</p>
+              <h2>Everything your shop can do, in one place.</h2>
+              <p>Here is a complete tour of the tools available in your SmartStock workspace.</p>
             </div>
             <div className="landing-feature-grid">
               {features.map((feature) => (
@@ -185,12 +227,44 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <section className="landing-section landing-roles" id="roles">
+          <div className="landing-container">
+            <div className="landing-section-heading">
+              <p className="landing-section-kicker">Made for the whole shop</p>
+              <h2>One Owner. A team with the right access.</h2>
+              <p>The Owner creates the workspace and Staff sign in to help run day-to-day shop tasks.</p>
+            </div>
+            <div className="landing-role-grid">
+              <article className="landing-role-card">
+                <span className="landing-role-tag">OWNER</span>
+                <h3>Manage and understand your shop</h3>
+                <p>Create the shop account, invite Staff, and oversee the business from one private workspace.</p>
+                <ul>
+                  <li>Manage products, stock, and rack/shelf locations</li>
+                  <li>Review alerts, audits, payments, reports, and staff activity</li>
+                  <li>Ask the AI Assistant about current shop records</li>
+                </ul>
+              </article>
+              <article className="landing-role-card">
+                <span className="landing-role-tag">STAFF</span>
+                <h3>Handle everyday shop work</h3>
+                <p>Each Staff member signs in with an account created by the Owner.</p>
+                <ul>
+                  <li>Receive stock and record sales with their own sign-in</li>
+                  <li>Find products and hear saved locations by voice</li>
+                  <li>Owners can review recorded activity in the workspace</li>
+                </ul>
+              </article>
+            </div>
+          </div>
+        </section>
+
         <section className="landing-section landing-steps" id="how-it-works">
           <div className="landing-container landing-steps-grid">
             <div className="landing-section-heading">
-              <p className="landing-section-kicker">A straightforward start</p>
-              <h2>Set up once.<br />Stay in control.</h2>
-              <p>Start with your own shop account, then bring your products and team into the same workspace.</p>
+              <p className="landing-section-kicker">Your first steps</p>
+              <h2>See how your shop gets started.</h2>
+              <p>Review the workflow before creating an account—there is no need to sign up just to explore this overview.</p>
               <Link className="landing-text-link" to="/login?mode=register">
                 Get started with your shop <span aria-hidden="true">→</span>
               </Link>

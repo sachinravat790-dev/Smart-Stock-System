@@ -8,6 +8,10 @@ The public home page explains SmartStock's shop-management features before
 visitors create an account. Visitors can explore the overview, create a shop
 account, or sign in to an existing workspace.
 
+The public overview covers the dashboard, inventory, stock receiving, product
+locations, sales, expiry alerts, audits, payment reconciliation, Owner and
+Staff access, reports, the AI Assistant, and profiles.
+
 Owners and Staff can search for products by voice in Hindi/Hinglish or English
 and hear the product's saved rack and shelf location.
 

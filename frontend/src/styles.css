@@ -777,6 +777,15 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
 .landing-feature-number { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: #eef7f0; color: #27744f; font-size: 10px; font-weight: 800; }
 .landing-feature-card h3, .landing-step h3 { margin: 19px 0 0; color: #274638; font-size: 15px; letter-spacing: -.02em; }
 .landing-feature-card p, .landing-step p { margin: 9px 0 0; color: #73847a; font-size: 12px; line-height: 1.7; }
+.landing-roles { background: #f4f8f5; }
+.landing-role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 32px; }
+.landing-role-card { min-width: 0; padding: 24px; border: 1px solid #e1ebe4; border-radius: 14px; background: #fff; }
+.landing-role-tag { display: inline-flex; padding: 5px 8px; border-radius: 7px; background: #eaf5ed; color: #27744f; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
+.landing-role-card h3 { margin: 16px 0 0; color: #274638; font-size: 17px; letter-spacing: -.025em; }
+.landing-role-card > p { margin: 9px 0 0; color: #73847a; font-size: 12px; line-height: 1.7; }
+.landing-role-card ul { display: grid; gap: 11px; margin: 18px 0 0; padding: 0; list-style: none; }
+.landing-role-card li { display: grid; grid-template-columns: 17px minmax(0, 1fr); gap: 8px; color: #5e7468; font-size: 12px; line-height: 1.55; }
+.landing-role-card li::before { content: "✓"; color: #27865b; font-weight: 800; }
 .landing-steps { background: #f4f8f5; }
 .landing-steps-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: clamp(32px, 8vw, 100px); }
 .landing-text-link { display: inline-flex; align-items: center; gap: 10px; margin-top: 22px; color: #176a4b; font-size: 13px; font-weight: 740; text-decoration: none; }
@@ -822,6 +831,7 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
   .landing-value-inner > div { gap: 14px 20px; }
   .landing-steps-grid { gap: 32px; }
   .landing-bottom-inner { align-items: start; flex-direction: column; }
+  .landing-role-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
   .landing-container { width: calc(100% - 32px); }
