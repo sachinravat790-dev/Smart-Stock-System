@@ -1,7 +1,7 @@
 import { databasePool } from "./database.js";
 import { productStatusColumns } from "./product-status.js";
 
-export async function loadAssistantFacts(pool = databasePool) {
+export async function loadAssistantFacts(shopId, pool = databasePool) {
   const result = await pool.query(
     `WITH bounds AS (
        SELECT CURRENT_DATE AS today,
@@ -10,6 +10,7 @@ export async function loadAssistantFacts(pool = databasePool) {
      product_status AS (
        SELECT product.*, ${productStatusColumns("product")}
        FROM public.products AS product
+       WHERE product.shop_id = $1
      ),
      product_summary AS (
        SELECT count(*) FILTER (WHERE stock_status = 'Low Stock')::integer AS low_stock_count,
@@ -25,7 +26,8 @@ export async function loadAssistantFacts(pool = databasePool) {
               COALESCE(sum(sale.total_amount), 0)::numeric(22, 2)::text AS revenue
        FROM public.sales AS sale
        CROSS JOIN bounds
-       WHERE sale.sold_at >= bounds.today
+       WHERE sale.shop_id = $1
+         AND sale.sold_at >= bounds.today
          AND sale.sold_at < bounds.today + interval '1 day'
      ),
      today_profit AS (
@@ -39,9 +41,11 @@ export async function loadAssistantFacts(pool = databasePool) {
                 WHERE item.purchase_price_snapshot IS NULL
               )::integer AS unavailable_cost_items
        FROM public.sales AS sale
-       JOIN public.sale_items AS item ON item.sale_id = sale.sale_id
+       JOIN public.sale_items AS item
+         ON item.sale_id = sale.sale_id AND item.shop_id = sale.shop_id
        CROSS JOIN bounds
-       WHERE sale.sold_at >= bounds.today
+       WHERE sale.shop_id = $1
+         AND sale.sold_at >= bounds.today
          AND sale.sold_at < bounds.today + interval '1 day'
      ),
      product_sales AS (
@@ -49,9 +53,11 @@ export async function loadAssistantFacts(pool = databasePool) {
               sum(item.quantity)::bigint AS units_sold,
               max(sale.sold_at)::text AS last_sold_at
        FROM public.sales AS sale
-       JOIN public.sale_items AS item ON item.sale_id = sale.sale_id
+       JOIN public.sale_items AS item
+         ON item.sale_id = sale.sale_id AND item.shop_id = sale.shop_id
        CROSS JOIN bounds
-       WHERE sale.sold_at >= bounds.sales_start
+       WHERE sale.shop_id = $1
+         AND sale.sold_at >= bounds.sales_start
          AND sale.sold_at < bounds.today + interval '1 day'
        GROUP BY item.product_id
      ),
@@ -85,7 +91,10 @@ export async function loadAssistantFacts(pool = databasePool) {
        SELECT product.product_id, product.product_name, product.barcode,
               product_sales.units_sold, product_sales.last_sold_at
        FROM product_sales
-       JOIN public.products AS product USING (product_id)
+       JOIN public.products AS product
+         ON product.product_id = product_sales.product_id
+        AND product.shop_id = $1
+       WHERE product.shop_id = $1
        ORDER BY product_sales.units_sold DESC, product.product_name
        LIMIT 5
      ),
@@ -96,7 +105,7 @@ export async function loadAssistantFacts(pool = databasePool) {
               product_sales.last_sold_at
        FROM public.products AS product
        LEFT JOIN product_sales USING (product_id)
-       WHERE product.current_stock > 0
+       WHERE product.shop_id = $1 AND product.current_stock > 0
        ORDER BY COALESCE(product_sales.units_sold, 0), product.product_name
        LIMIT 10
      ),
@@ -105,7 +114,10 @@ export async function loadAssistantFacts(pool = databasePool) {
               audit.product_id, audit.status, audit.difference, audit.audited_at,
               product.product_name, product.barcode
        FROM public.stock_audits AS audit
-       JOIN public.products AS product USING (product_id)
+       JOIN public.products AS product
+         ON product.product_id = audit.product_id
+        AND product.shop_id = audit.shop_id
+       WHERE audit.shop_id = $1
        ORDER BY audit.product_id, audit.audited_at DESC, audit.audit_id DESC
      ),
      stock_mismatches AS (
@@ -116,7 +128,7 @@ export async function loadAssistantFacts(pool = databasePool) {
      payment_mismatches AS (
        SELECT count(*)::integer AS count
        FROM public.payment_reconciliations
-       WHERE status <> 'PAYMENT_MATCHED'
+       WHERE shop_id = $1 AND status <> 'PAYMENT_MATCHED'
      )
      SELECT jsonb_build_object(
               'as_of_date', bounds.today::text,
@@ -195,7 +207,7 @@ export async function loadAssistantFacts(pool = databasePool) {
                             period_end::text AS period_end, payment_method,
                             difference::text AS difference, status, reconciled_at
                      FROM public.payment_reconciliations
-                     WHERE status <> 'PAYMENT_MATCHED'
+                     WHERE shop_id = $1 AND status <> 'PAYMENT_MATCHED'
                      ORDER BY reconciled_at DESC, reconciliation_id DESC
                      LIMIT 10
                    ) AS mismatch),
@@ -209,6 +221,7 @@ export async function loadAssistantFacts(pool = databasePool) {
      CROSS JOIN product_summary
      CROSS JOIN stock_mismatches
      CROSS JOIN payment_mismatches`,
+    [shopId],
   );
 
   return result.rows[0].facts;

@@ -1,9 +1,8 @@
 # SmartStock
 
-SmartStock is a small-shop inventory application. It includes secure
-Owner/Staff access, product inventory, stock receiving, and a product locator
-for managing rack and shelf locations in the existing Supabase PostgreSQL
-database.
+SmartStock is a multi-shop inventory application. Each shopkeeper creates a
+private workspace with an Owner account; authenticated backend APIs keep
+inventory and business records isolated by shop.
 
 ## Technology stack
 
@@ -70,7 +69,9 @@ Smart-Stock-System/
 │   │   ├── 005_sales.sql
 │   │   ├── 006_stock_audits.sql
 │   │   ├── 007_payment_reconciliations.sql
-│   │   └── 008_staff_activities.sql
+│   │   ├── 008_staff_activities.sql
+│   │   ├── 009_sale_item_purchase_price_snapshot.sql
+│   │   └── 010_multi_shop_tenants.sql
 │   └── README.md
 ├── frontend/
 │   ├── src/
@@ -179,31 +180,33 @@ npm --prefix frontend run build
 
 ## Apply database schema and create accounts
 
-Apply the ordered database migrations for the implemented schemas:
+Apply the ordered database migrations for the implemented schemas, including
+the migration that assigns all existing records to the legacy workspace:
 
 ```sh
 npm --prefix backend run db:migrate
 ```
 
-On the first website visit, if no Owner account exists, the login page offers
-**Create Owner Account**. Creating this first account signs the Owner in.
-Afterward, public Owner registration is disabled and visitors use the login
-form. The backend checks this again inside a transaction, so simultaneous
-first-time registrations cannot create multiple Owners.
+Every shopkeeper can choose **New shop? Create an account** from the login
+page and enter the shop name, Owner name, email, and password. A successful
+signup creates a new private workspace and its Owner account together, then
+signs the Owner in. Existing records are preserved in **Existing SmartStock
+Shop**; new shop accounts cannot view or modify those records.
 
-Additional Owner and Staff accounts can be created from an interactive
-terminal. The password is entered without terminal echo and is stored only as
-a bcrypt hash:
+Additional Owner and Staff accounts can be created for a selected shop from an
+interactive terminal. The password is entered without terminal echo and is
+stored only as a bcrypt hash:
 
 ```sh
 npm --prefix backend run user:create
 ```
 
-The command asks for a name, email, role (`owner` or `staff`), and password.
+The command asks for a shop, name, email, role (`owner` or `staff`), and
+password.
 
-To reset the password hash for the single Staff account without changing its
-email, name, or role, use this command in an interactive terminal. Password
-input is hidden:
+To reset a Staff account's password hash without changing its email, name, or
+role, use this command in an interactive terminal. Enter the Staff email;
+password input is hidden:
 
 ```sh
 npm --prefix backend run user:reset-staff
@@ -215,9 +218,10 @@ npm --prefix backend run user:reset-staff
   Expiry, Audit, Payments, Staff Activity, Reports, AI Assistant.
 - Staff navigation: Quick Sale, Receive Stock, Find Product.
 - Login sessions and the section authorization API are enforced by the backend.
-- `GET /api/auth/setup-status` exposes only whether the initial Owner setup is
-  still needed. `POST /api/auth/register` creates the first Owner only; later
-  visitors sign in, and new Staff accounts are created by the Owner.
+- `POST /api/auth/register` creates one new shop workspace and its Owner;
+  returning users sign in with their existing account.
+- Every business API, report, dashboard, activity list, and AI fact query is
+  scoped to the authenticated user's shop.
 - Inventory, Receive Stock, and Find Product now have the functionality
   described in Phases 2–4; Quick Sale, alerts, stock audit, and payment
   reconciliation are implemented. Other sections remain access-control

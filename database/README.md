@@ -49,8 +49,8 @@ status, and auditor. The Owner-only API snapshots `products.current_stock`
 while locking the product row and stores an immutable comparison; it does not
 change stock. Inventory stock reconciliation is not implemented.
 
-Phase 8 adds `public.payment_reconciliations`, with one immutable row per
-period and method (CASH, UPI, or CARD). Rows store the database-calculated
+Phase 8 adds `public.payment_reconciliations`, with one immutable row per shop,
+period, and method (CASH, UPI, or CARD). Rows store the database-calculated
 expected amount, Owner-entered actual amount, exact difference, neutral status,
 optional reason/notes, and `reconciled_by` reference to `users.id`. Checks
 enforce non-negative money, valid date periods, and difference/status
@@ -70,7 +70,7 @@ Indexes support newest-first history, user/date and action/date filtering,
 product references, and original transaction references. The backend writes
 activity inside the same PostgreSQL transaction as product, receiving,
 location, sale, stock-audit, and payment-reconciliation operations. Successful
-login/logout are recorded with only the existing user ID and action type.
+login/logout are recorded with the shop ID, user ID, and action type.
 Owner-only reads are served by the backend; there is no activity-create API.
 
 Phase 10 adds no database tables. The Owner Dashboard aggregates existing
@@ -91,6 +91,14 @@ Assistant reads summarized facts from the existing products, sales,
 sale-item snapshot, stock-audit, and payment-reconciliation tables. The model
 provider receives no database access and has no write tools.
 
+The multi-shop migration, `010_multi_shop_tenants.sql`, creates
+`public.shops` and adds a `shop_id` to every account and business-data table.
+Existing rows are assigned to one legacy shop without deleting or rewriting
+their business values. New signups create a shop and Owner in one transaction.
+Composite foreign keys prevent records such as sale items, receiving history,
+and activity logs from linking to another shop's users or products. Barcode
+and payment-reconciliation uniqueness are enforced per shop.
+
 Create real accounts interactively with:
 
 ```sh
@@ -100,7 +108,6 @@ npm --prefix backend run user:create
 The password and confirmation are entered without terminal echo. This command
 does not print account email addresses or passwords.
 
-To reset the single Staff account's password hash without changing its email,
-name, or role, run `npm --prefix backend run user:reset-staff`. Its password
-input is also hidden and the operation fails unless exactly one Staff account
-exists.
+To reset a Staff account's password hash without changing its email, name, or
+role, run `npm --prefix backend run user:reset-staff` and enter its email. Its
+password input is also hidden.

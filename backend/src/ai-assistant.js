@@ -21,7 +21,7 @@ aiAssistantRouter.post("/", async (request, response, next) => {
   }
 
   try {
-    const facts = await loadAssistantFacts();
+    const facts = await loadAssistantFacts(request.authUser.shop_id);
     const answer = await requestAssistantAnswer(validation.question, facts);
     response.json({ success: true, answer, as_of_date: facts.as_of_date });
   } catch (error) {

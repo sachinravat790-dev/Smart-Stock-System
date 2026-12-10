@@ -19,13 +19,14 @@ reportsRouter.get("/", async (request, response, next) => {
   try {
     const result = await databasePool.query(
       `WITH bounds AS (
-         SELECT $1::date AS date_from, $2::date AS date_to
+         SELECT $2::date AS date_from, $3::date AS date_to
        ),
        period_sales AS (
          SELECT sale.sale_id, sale.total_amount, sale.sold_at
          FROM public.sales AS sale
          CROSS JOIN bounds
-         WHERE sale.sold_at >= bounds.date_from
+         WHERE sale.shop_id = $1
+           AND sale.sold_at >= bounds.date_from
            AND sale.sold_at < bounds.date_to + interval '1 day'
        ),
        sales_summary AS (
@@ -44,7 +45,8 @@ reportsRouter.get("/", async (request, response, next) => {
                   WHERE item.purchase_price_snapshot IS NULL
                 )::integer AS unavailable_cost_items
          FROM period_sales AS sale
-         JOIN public.sale_items AS item ON item.sale_id = sale.sale_id
+         JOIN public.sale_items AS item
+           ON item.sale_id = sale.sale_id AND item.shop_id = sale.shop_id
        ),
        daily_sales AS (
          SELECT (sold_at AT TIME ZONE current_setting('TIMEZONE'))::date AS period,
@@ -82,6 +84,7 @@ reportsRouter.get("/", async (request, response, next) => {
        product_status AS (
          SELECT product.*, ${productStatusColumns("product")}
          FROM public.products AS product
+         WHERE product.shop_id = $1
        ),
        inventory_summary AS (
          SELECT count(*)::integer AS total_products,
@@ -107,7 +110,8 @@ reportsRouter.get("/", async (request, response, next) => {
                 )::numeric(22, 2)::text AS receiving_value
          FROM public.receiving_history AS receiving
          CROSS JOIN bounds
-         WHERE receiving.received_at >= bounds.date_from
+         WHERE receiving.shop_id = $1
+           AND receiving.received_at >= bounds.date_from
            AND receiving.received_at < bounds.date_to + interval '1 day'
        ),
        audit_summary AS (
@@ -122,7 +126,8 @@ reportsRouter.get("/", async (request, response, next) => {
                 )::integer AS overage
          FROM public.stock_audits AS audit
          CROSS JOIN bounds
-         WHERE audit.audited_at >= bounds.date_from
+         WHERE audit.shop_id = $1
+           AND audit.audited_at >= bounds.date_from
            AND audit.audited_at < bounds.date_to + interval '1 day'
        ),
        top_products AS (
@@ -130,12 +135,14 @@ reportsRouter.get("/", async (request, response, next) => {
                 sum(item.quantity)::bigint AS quantity_sold,
                 sum(item.subtotal)::numeric(22, 2)::text AS revenue
          FROM period_sales AS sale
-         JOIN public.sale_items AS item ON item.sale_id = sale.sale_id
-         JOIN public.products AS product ON product.product_id = item.product_id
+         JOIN public.sale_items AS item
+           ON item.sale_id = sale.sale_id AND item.shop_id = sale.shop_id
+         JOIN public.products AS product
+           ON product.product_id = item.product_id AND product.shop_id = item.shop_id
          GROUP BY product.product_id, product.product_name, product.barcode
          ORDER BY sum(item.quantity) DESC, sum(item.subtotal) DESC,
                   product.product_name
-         LIMIT $3
+         LIMIT $4
        )
        SELECT jsonb_build_object(
                 'sales_count', sales_summary.sales_count,
@@ -193,7 +200,7 @@ reportsRouter.get("/", async (request, response, next) => {
        CROSS JOIN inventory_summary
        CROSS JOIN receiving_summary
        CROSS JOIN audit_summary`,
-      [dateFrom, dateTo, top],
+      [request.authUser.shop_id, dateFrom, dateTo, top],
     );
 
     response.json({

@@ -13,7 +13,7 @@ import { recordStaffActivity } from "./staff-activity.js";
 export const stockAuditsRouter = Router();
 stockAuditsRouter.use(requireUser, requireOwner);
 
-stockAuditsRouter.get("/summary", async (_request, response, next) => {
+stockAuditsRouter.get("/summary", async (request, response, next) => {
   try {
     const result = await databasePool.query(
       `SELECT count(*)::integer AS total_audits,
@@ -28,7 +28,9 @@ stockAuditsRouter.get("/summary", async (_request, response, next) => {
                 sum(difference) FILTER (WHERE difference > 0),
                 0
               )::bigint AS overage_quantity
-       FROM public.stock_audits`,
+       FROM public.stock_audits
+       WHERE shop_id = $1`,
+      [request.authUser.shop_id],
     );
     response.json({ success: true, summary: result.rows[0] });
   } catch (error) {
@@ -51,8 +53,8 @@ stockAuditsRouter.get("/", async (request, response, next) => {
     return;
   }
 
-  const conditions = [];
-  const values = [];
+  const conditions = ["audit.shop_id = $1"];
+  const values = [request.authUser.shop_id];
   const { search, status, reason, auditedBy, dateFrom, dateTo } = validation.filters;
   if (search) {
     values.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
@@ -84,10 +86,16 @@ stockAuditsRouter.get("/", async (request, response, next) => {
     const result = await databasePool.query(
       `SELECT ${auditColumns}
        FROM public.stock_audits AS audit
-       JOIN public.products AS product ON product.product_id = audit.product_id
-       JOIN public.users AS user_row ON user_row.id = audit.audited_by
+       JOIN public.products AS product
+         ON product.product_id = audit.product_id
+        AND product.shop_id = audit.shop_id
+       JOIN public.users AS user_row
+         ON user_row.id = audit.audited_by
+        AND user_row.shop_id = audit.shop_id
        LEFT JOIN public.product_locations AS location
-         ON location.product_id = product.product_id AND location.is_current
+         ON location.product_id = product.product_id
+        AND location.shop_id = audit.shop_id
+        AND location.is_current
        ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
        ORDER BY audit.audited_at DESC, audit.audit_id DESC
        LIMIT $${values.length}`,
@@ -112,9 +120,9 @@ stockAuditsRouter.post("/", async (request, response, next) => {
     const product = await client.query(
       `SELECT product_id, product_name, barcode, current_stock
        FROM public.products
-       WHERE product_id = $1
+       WHERE product_id = $1 AND shop_id = $2
        FOR UPDATE`,
-      [validation.audit.product_id],
+      [validation.audit.product_id, request.authUser.shop_id],
     );
     if (!product.rowCount) {
       await client.query("ROLLBACK");
@@ -127,12 +135,13 @@ stockAuditsRouter.post("/", async (request, response, next) => {
     const { difference, status } = calculateAudit(expectedStock, physicalStock);
     const inserted = await client.query(
       `INSERT INTO public.stock_audits (
-         product_id, expected_stock, physical_stock, difference,
+         shop_id, product_id, expected_stock, physical_stock, difference,
          reason, notes, audited_by, status
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING audit_id, product_id, expected_stock, physical_stock,
                  difference, reason, notes, audited_by, audited_at, status`,
       [
+        request.authUser.shop_id,
         validation.audit.product_id,
         expectedStock,
         physicalStock,
@@ -144,6 +153,7 @@ stockAuditsRouter.post("/", async (request, response, next) => {
       ],
     );
     await recordStaffActivity(client, {
+      shopId: request.authUser.shop_id,
       userId: request.authUser.id,
       actionType: "STOCK_AUDIT",
       productId: validation.audit.product_id,
@@ -185,12 +195,18 @@ stockAuditsRouter.get("/:auditId", async (request, response, next) => {
     const result = await databasePool.query(
       `SELECT ${auditColumns}
        FROM public.stock_audits AS audit
-       JOIN public.products AS product ON product.product_id = audit.product_id
-       JOIN public.users AS user_row ON user_row.id = audit.audited_by
+       JOIN public.products AS product
+         ON product.product_id = audit.product_id
+        AND product.shop_id = audit.shop_id
+       JOIN public.users AS user_row
+         ON user_row.id = audit.audited_by
+        AND user_row.shop_id = audit.shop_id
        LEFT JOIN public.product_locations AS location
-         ON location.product_id = product.product_id AND location.is_current
-       WHERE audit.audit_id = $1`,
-      [request.params.auditId],
+         ON location.product_id = product.product_id
+        AND location.shop_id = audit.shop_id
+        AND location.is_current
+       WHERE audit.audit_id = $1 AND audit.shop_id = $2`,
+      [request.params.auditId, request.authUser.shop_id],
     );
     if (!result.rowCount) {
       response.status(404).json({ success: false, error: "Audit not found." });

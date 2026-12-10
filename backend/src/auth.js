@@ -34,25 +34,6 @@ const registerLimiter = rateLimit({
 });
 const timingHash = bcrypt.hashSync(randomBytes(32).toString("hex"), 12);
 
-authRouter.get("/setup-status", async (_request, response, next) => {
-  try {
-    const result = await databasePool.query(
-      `SELECT EXISTS (
-         SELECT 1
-         FROM public.users
-         WHERE role = 'owner'
-       ) AS owner_exists`,
-    );
-
-    response.status(200).json({
-      success: true,
-      setupRequired: !result.rows[0].owner_exists,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
 authRouter.post(
   "/register",
   registerLimiter,
@@ -63,34 +44,16 @@ authRouter.post(
       return;
     }
 
-    const { name: normalizedName, email: normalizedEmail, password } =
-      validation.registration;
+    const {
+      shop_name: shopName,
+      name: normalizedName,
+      email: normalizedEmail,
+      password,
+    } = validation.registration;
     const client = await databasePool.connect();
 
     try {
       await client.query("BEGIN");
-
-      await client.query(
-        `SELECT pg_advisory_xact_lock(hashtext('smartstock_first_owner_setup'))`,
-      );
-
-      const ownerResult = await client.query(
-        `SELECT id
-         FROM public.users
-         WHERE role = 'owner'
-         LIMIT 1`,
-      );
-
-      if (ownerResult.rows.length > 0) {
-        await client.query("ROLLBACK");
-
-        response.status(403).json({
-          success: false,
-          error:
-            "Owner account already exists. Please ask the Owner to create your staff account.",
-        });
-        return;
-      }
 
       const existingUserResult = await client.query(
         `SELECT id
@@ -111,13 +74,20 @@ authRouter.post(
       }
 
       const passwordHash = await bcrypt.hash(password, 12);
+      const shopResult = await client.query(
+        `INSERT INTO public.shops (shop_name)
+         VALUES ($1)
+         RETURNING shop_id`,
+        [shopName],
+      );
+      const shopId = shopResult.rows[0].shop_id;
 
       const insertResult = await client.query(
         `INSERT INTO public.users
-          (name, email, password_hash, role)
-         VALUES ($1, $2, $3, 'owner')
-         RETURNING id, name, role`,
-        [normalizedName, normalizedEmail, passwordHash],
+          (shop_id, name, email, password_hash, role)
+         VALUES ($1, $2, $3, $4, 'owner')
+         RETURNING id, name, role, shop_id`,
+        [shopId, normalizedName, normalizedEmail, passwordHash],
       );
 
       await client.query("COMMIT");
@@ -141,9 +111,9 @@ authRouter.post(
       });
 
       await databasePool.query(
-        `INSERT INTO public.staff_activities (user_id, action_type)
-         VALUES ($1, 'LOGIN')`,
-        [user.id],
+        `INSERT INTO public.staff_activities (shop_id, user_id, action_type)
+         VALUES ($1, $2, 'LOGIN')`,
+        [user.shop_id, user.id],
       );
 
       response.status(201).json({
@@ -152,6 +122,7 @@ authRouter.post(
           id: user.id,
           name: user.name,
           role: user.role,
+          shop_name: shopName,
         },
         redirectTo: "/owner/dashboard",
       });
@@ -208,9 +179,11 @@ authRouter.post("/login", loginLimiter, async (request, response, next) => {
     }
 
     const result = await databasePool.query(
-      `SELECT id, name, password_hash, role
-       FROM public.users
-       WHERE email = $1`,
+      `SELECT user_row.id, user_row.name, user_row.password_hash,
+              user_row.role, user_row.shop_id, shop.shop_name
+       FROM public.users AS user_row
+       JOIN public.shops AS shop ON shop.shop_id = user_row.shop_id
+       WHERE user_row.email = $1`,
       [normalizedEmail],
     );
     const user = result.rows[0];
@@ -244,14 +217,19 @@ authRouter.post("/login", loginLimiter, async (request, response, next) => {
     });
 
     await databasePool.query(
-      `INSERT INTO public.staff_activities (user_id, action_type)
-       VALUES ($1, 'LOGIN')`,
-      [user.id],
+      `INSERT INTO public.staff_activities (shop_id, user_id, action_type)
+       VALUES ($1, $2, 'LOGIN')`,
+      [user.shop_id, user.id],
     );
 
     response.status(200).json({
       success: true,
-      user: { id: user.id, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        shop_name: user.shop_name,
+      },
       redirectTo: user.role === "owner" ? "/owner/dashboard" : "/staff/quick-sale",
     });
   } catch (error) {
@@ -266,6 +244,7 @@ authRouter.get("/me", requireUser, (request, response) => {
       id: request.authUser.id,
       name: request.authUser.name,
       role: request.authUser.role,
+      shop_name: request.authUser.shop_name,
     },
   });
 });
@@ -287,8 +266,10 @@ authRouter.post("/logout", (request, response, next) => {
     try {
       if (userId) {
         await databasePool.query(
-          `INSERT INTO public.staff_activities (user_id, action_type)
-           VALUES ($1, 'LOGOUT')`,
+          `INSERT INTO public.staff_activities (shop_id, user_id, action_type)
+           SELECT shop_id, id, 'LOGOUT'
+           FROM public.users
+           WHERE id = $1`,
           [userId],
         );
       }

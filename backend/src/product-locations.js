@@ -18,8 +18,8 @@ productLocationsRouter.get("/product-locations", requireUser, async (request, re
     return;
   }
 
-  const conditions = [];
-  const values = [];
+  const conditions = ["product.shop_id = $1"];
+  const values = [request.authUser.shop_id];
   const { search, rack, shelf } = validation.filters;
 
   if (search) {
@@ -50,7 +50,9 @@ productLocationsRouter.get("/product-locations", requireUser, async (request, re
               location.updated_at AS location_updated_at
        FROM public.products AS product
        LEFT JOIN public.product_locations AS location
-         ON location.product_id = product.product_id AND location.is_current
+         ON location.product_id = product.product_id
+        AND location.shop_id = product.shop_id
+        AND location.is_current
        ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
        ORDER BY product.product_name ASC, product.created_at DESC`,
       values,
@@ -80,9 +82,11 @@ productLocationsRouter.get(
                 location.updated_at AS location_updated_at
          FROM public.products AS product
          LEFT JOIN public.product_locations AS location
-           ON location.product_id = product.product_id AND location.is_current
-         WHERE product.product_id = $1`,
-        [request.params.productId],
+           ON location.product_id = product.product_id
+          AND location.shop_id = product.shop_id
+          AND location.is_current
+         WHERE product.product_id = $1 AND product.shop_id = $2`,
+        [request.params.productId, request.authUser.shop_id],
       );
       if (!result.rowCount) {
         response.status(404).json({ success: false, error: "Product not found." });
@@ -123,8 +127,10 @@ productLocationsRouter.get(
 
     try {
       const product = await databasePool.query(
-        "SELECT product_id FROM public.products WHERE product_id = $1",
-        [request.params.productId],
+        `SELECT product_id
+         FROM public.products
+         WHERE product_id = $1 AND shop_id = $2`,
+        [request.params.productId, request.authUser.shop_id],
       );
       if (!product.rowCount) {
         response.status(404).json({ success: false, error: "Product not found." });
@@ -138,10 +144,12 @@ productLocationsRouter.get(
                 history.changed_at, changed_user.id AS changed_by_id,
                 changed_user.name AS changed_by
          FROM public.location_history AS history
-         JOIN public.users AS changed_user ON changed_user.id = history.changed_by
-         WHERE history.product_id = $1
+         JOIN public.users AS changed_user
+           ON changed_user.id = history.changed_by
+          AND changed_user.shop_id = history.shop_id
+         WHERE history.product_id = $1 AND history.shop_id = $2
          ORDER BY history.changed_at DESC, history.history_id DESC`,
-        [request.params.productId],
+        [request.params.productId, request.authUser.shop_id],
       );
       response.json({ success: true, history: history.rows });
     } catch (error) {
@@ -170,8 +178,11 @@ productLocationsRouter.put(
       await client.query("BEGIN");
 
       const product = await client.query(
-        "SELECT product_id, product_name, barcode FROM public.products WHERE product_id = $1 FOR UPDATE",
-        [request.params.productId],
+        `SELECT product_id, product_name, barcode
+         FROM public.products
+         WHERE product_id = $1 AND shop_id = $2
+         FOR UPDATE`,
+        [request.params.productId, request.authUser.shop_id],
       );
       if (!product.rowCount) {
         await client.query("ROLLBACK");
@@ -182,9 +193,9 @@ productLocationsRouter.put(
       const current = await client.query(
         `SELECT location_id, rack_code, shelf_code
          FROM public.product_locations
-         WHERE product_id = $1 AND is_current
+         WHERE product_id = $1 AND shop_id = $2 AND is_current
          FOR UPDATE`,
-        [request.params.productId],
+        [request.params.productId, request.authUser.shop_id],
       );
       const oldLocation = current.rows[0] ?? null;
       const moved = !oldLocation ||
@@ -196,10 +207,14 @@ productLocationsRouter.put(
         const updated = await client.query(
           `UPDATE public.product_locations
            SET location_photo = $1, updated_at = now()
-           WHERE location_id = $2
+           WHERE location_id = $2 AND shop_id = $3
            RETURNING location_id, rack_code, shelf_code, location_photo,
                      is_current, created_at, updated_at`,
-          [validation.location.location_photo, oldLocation.location_id],
+          [
+            validation.location.location_photo,
+            oldLocation.location_id,
+            request.authUser.shop_id,
+          ],
         );
         location = updated.rows[0];
       } else {
@@ -207,18 +222,19 @@ productLocationsRouter.put(
           await client.query(
             `UPDATE public.product_locations
              SET is_current = false, updated_at = now()
-             WHERE location_id = $1`,
-            [oldLocation.location_id],
+             WHERE location_id = $1 AND shop_id = $2`,
+            [oldLocation.location_id, request.authUser.shop_id],
           );
         }
 
         const inserted = await client.query(
           `INSERT INTO public.product_locations (
-             product_id, rack_code, shelf_code, location_photo
-           ) VALUES ($1, $2, $3, $4)
+             shop_id, product_id, rack_code, shelf_code, location_photo
+           ) VALUES ($1, $2, $3, $4, $5)
            RETURNING location_id, rack_code, shelf_code, location_photo,
                      is_current, created_at, updated_at`,
           [
+            request.authUser.shop_id,
             request.params.productId,
             validation.location.rack_code,
             validation.location.shelf_code,
@@ -229,11 +245,12 @@ productLocationsRouter.put(
 
         const history = await client.query(
           `INSERT INTO public.location_history (
-             product_id, previous_rack_code, previous_shelf_code,
+             shop_id, product_id, previous_rack_code, previous_shelf_code,
              new_rack_code, new_shelf_code, changed_by
-           ) VALUES ($1, $2, $3, $4, $5, $6)
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
            RETURNING history_id`,
           [
+            request.authUser.shop_id,
             request.params.productId,
             oldLocation?.rack_code ?? null,
             oldLocation?.shelf_code ?? null,
@@ -243,6 +260,7 @@ productLocationsRouter.put(
           ],
         );
         await recordStaffActivity(client, {
+          shopId: request.authUser.shop_id,
           userId: request.authUser.id,
           actionType: "MOVE_PRODUCT",
           productId: request.params.productId,

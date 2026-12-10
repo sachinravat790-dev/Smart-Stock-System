@@ -13,6 +13,7 @@ const actionTypes = new Set([
 export async function recordStaffActivity(
   client,
   {
+    shopId,
     userId,
     actionType,
     productId = null,
@@ -25,7 +26,7 @@ export async function recordStaffActivity(
   if (!actionTypes.has(actionType)) {
     throw new TypeError("Unsupported internal staff activity type.");
   }
-  if (!userId || typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) {
+  if (!shopId || !userId || typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) {
     throw new TypeError("Invalid internal staff activity data.");
   }
   const serializedMetadata = JSON.stringify(metadata);
@@ -35,10 +36,11 @@ export async function recordStaffActivity(
 
   await client.query(
     `INSERT INTO public.staff_activities (
-       user_id, action_type, product_id, quantity,
+       shop_id, user_id, action_type, product_id, quantity,
        reference_type, reference_id, metadata
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
     [
+      shopId,
       userId,
       actionType,
       productId,

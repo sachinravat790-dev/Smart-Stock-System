@@ -24,19 +24,26 @@ test("assistant question validation trims and bounds input", () => {
 test("assistant facts query is read-only and returns the database summary", async () => {
   const facts = { as_of_date: "2026-10-08", today_sales: { sales_count: 3 } };
   let executedQuery = "";
-  const result = await loadAssistantFacts({
-    async query(query) {
+  let executedValues;
+  const shopId = "3b96ba7e-44a7-4a43-92a8-88c125c765aa";
+  const result = await loadAssistantFacts(shopId, {
+    async query(query, values) {
       executedQuery = query;
+      executedValues = values;
       return { rows: [{ facts }] };
     },
   });
 
   assert.deepEqual(result, facts);
+  assert.deepEqual(executedValues, [shopId]);
   assert.match(executedQuery, /purchase_price_snapshot/);
   assert.match(executedQuery, /stock_status/);
   assert.match(executedQuery, /expiry_status/);
   assert.match(executedQuery, /payment_reconciliations/);
   assert.match(executedQuery, /DISTINCT ON \(audit\.product_id\)/);
+  assert.match(executedQuery, /product\.shop_id = \$1/);
+  assert.match(executedQuery, /sale\.shop_id = \$1/);
+  assert.match(executedQuery, /shop_id = \$1 AND status <> 'PAYMENT_MATCHED'/);
   assert.doesNotMatch(executedQuery, /\b(?:INSERT|UPDATE|DELETE|TRUNCATE)\b/i);
 });
 

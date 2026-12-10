@@ -64,6 +64,7 @@ async function createUser() {
     throw new Error("SUPABASE_DB_URL is not configured.");
   }
 
+  const shopId = await selectShop();
   const name = await question("Name: ");
   const email = (await question("Email: ")).toLowerCase();
   const role = (await question("Role (owner/staff): ")).toLowerCase();
@@ -89,9 +90,9 @@ async function createUser() {
 
   const passwordHash = await bcrypt.hash(password, 12);
   await databasePool.query(
-    `INSERT INTO public.users (name, email, password_hash, role)
-     VALUES ($1, $2, $3, $4)`,
-    [name, email, passwordHash, role],
+    `INSERT INTO public.users (shop_id, name, email, password_hash, role)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [shopId, name, email, passwordHash, role],
   );
   console.log(`Created ${role} account in the Supabase users table.`);
 }
@@ -111,32 +112,40 @@ async function resetStaffPassword() {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const client = await databasePool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("LOCK TABLE public.users IN SHARE ROW EXCLUSIVE MODE");
-    const result = await client.query(
-      "SELECT id FROM public.users WHERE role = $1 FOR UPDATE",
-      ["staff"],
-    );
-    if (result.rowCount !== 1) {
-      throw new Error("Expected exactly one Staff account; no account was changed.");
-    }
-
-    await client.query(
-      `UPDATE public.users
-       SET password_hash = $1, updated_at = now()
-       WHERE id = $2 AND role = $3`,
-      [passwordHash, result.rows[0].id, "staff"],
-    );
-    await client.query("COMMIT");
-    console.log("Reset the password hash for the Staff account.");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
+  const email = (await question("Staff email: ")).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    throw new Error("Enter a valid Staff email address.");
   }
+  const result = await databasePool.query(
+    `UPDATE public.users
+     SET password_hash = $1, updated_at = now()
+     WHERE email = $2 AND role = 'staff'
+     RETURNING id`,
+    [passwordHash, email],
+  );
+  if (result.rowCount !== 1) {
+    throw new Error("No Staff account with that email was changed.");
+  }
+  console.log("Reset the password hash for the Staff account.");
+}
+
+async function selectShop() {
+  const result = await databasePool.query(
+    "SELECT shop_id, shop_name FROM public.shops ORDER BY shop_name, shop_id",
+  );
+  if (!result.rowCount) {
+    throw new Error("No shop workspaces exist. Create a Shop Account first.");
+  }
+
+  console.log("Shop workspaces:");
+  result.rows.forEach((shop, index) => {
+    console.log(`${index + 1}. ${shop.shop_name}`);
+  });
+  const selection = Number(await question("Select shop number: "));
+  if (!Number.isInteger(selection) || selection < 1 || selection > result.rowCount) {
+    throw new Error("Select a valid shop number.");
+  }
+  return result.rows[selection - 1].shop_id;
 }
 
 try {

@@ -23,8 +23,8 @@ receivingRouter.get("/lookup", async (request, response, next) => {
     const result = await databasePool.query(
       `SELECT ${productColumns}
        FROM public.products
-       WHERE barcode = $1`,
-      [validation.barcode],
+       WHERE barcode = $1 AND shop_id = $2`,
+      [validation.barcode, request.authUser.shop_id],
     );
     response.json({
       success: true,
@@ -59,11 +59,16 @@ receivingRouter.get("/history", async (request, response, next) => {
          history.received_at,
          received_user.name AS received_by
        FROM public.receiving_history AS history
-       JOIN public.products AS product ON product.product_id = history.product_id
-       JOIN public.users AS received_user ON received_user.id = history.received_by
+       JOIN public.products AS product
+         ON product.product_id = history.product_id
+        AND product.shop_id = history.shop_id
+       JOIN public.users AS received_user
+         ON received_user.id = history.received_by
+        AND received_user.shop_id = history.shop_id
+       WHERE history.shop_id = $1
        ORDER BY history.received_at DESC
-       LIMIT $1`,
-      [limit],
+       LIMIT $2`,
+      [request.authUser.shop_id, limit],
     );
     response.json({ success: true, receivingHistory: result.rows });
   } catch (error) {
@@ -98,9 +103,9 @@ receivingRouter.post("/", async (request, response, next) => {
                 purchase_price, current_stock, minimum_stock, selling_price,
                 expiry_date::text AS expiry_date
          FROM public.products
-         WHERE product_id = $1 AND barcode = $2
+         WHERE product_id = $1 AND barcode = $2 AND shop_id = $3
          FOR UPDATE`,
-        [existingProductId, validation.receiving.barcode],
+        [existingProductId, validation.receiving.barcode, request.authUser.shop_id],
       );
       product = existing.rows[0];
       if (!product) {
@@ -117,23 +122,25 @@ receivingRouter.post("/", async (request, response, next) => {
          SET current_stock = current_stock + $1,
              purchase_price = $2,
              updated_at = now()
-         WHERE product_id = $3
+         WHERE product_id = $3 AND shop_id = $4
          RETURNING ${productColumns}`,
         [
           validation.receiving.quantity,
           validation.receiving.purchase_price,
           product.product_id,
+          request.authUser.shop_id,
         ],
       );
       product = { ...product, ...updated.rows[0] };
     } else {
       const created = await client.query(
         `INSERT INTO public.products (
-           product_name, barcode, category, brand, purchase_price, selling_price,
+           shop_id, product_name, barcode, category, brand, purchase_price, selling_price,
            current_stock, minimum_stock, expiry_date, product_image
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING ${productColumns}`,
         [
+          request.authUser.shop_id,
           validation.product.product_name,
           validation.product.barcode,
           validation.product.category,
@@ -151,11 +158,12 @@ receivingRouter.post("/", async (request, response, next) => {
 
     const history = await client.query(
       `INSERT INTO public.receiving_history (
-         product_id, quantity, purchase_price, supplier, received_by
-       ) VALUES ($1, $2, $3, $4, $5)
+         shop_id, product_id, quantity, purchase_price, supplier, received_by
+       ) VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING receiving_id, product_id, quantity, purchase_price,
                  supplier, received_at`,
       [
+        request.authUser.shop_id,
         product.product_id,
         validation.receiving.quantity,
         validation.receiving.purchase_price,
@@ -165,6 +173,7 @@ receivingRouter.post("/", async (request, response, next) => {
     );
 
     await recordStaffActivity(client, {
+      shopId: request.authUser.shop_id,
       userId: request.authUser.id,
       actionType: "RECEIVE_STOCK",
       productId: product.product_id,

@@ -7,7 +7,7 @@ export const dashboardRouter = Router();
 
 dashboardRouter.use(requireUser, requireOwner);
 
-dashboardRouter.get("/", async (_request, response, next) => {
+dashboardRouter.get("/", async (request, response, next) => {
   try {
     const result = await databasePool.query(
       `WITH bounds AS (
@@ -17,6 +17,7 @@ dashboardRouter.get("/", async (_request, response, next) => {
        product_status AS (
          SELECT product.*, ${productStatusColumns("product")}
          FROM public.products AS product
+         WHERE product.shop_id = $1
        ),
        product_summary AS (
          SELECT count(*)::integer AS total_products,
@@ -39,7 +40,8 @@ dashboardRouter.get("/", async (_request, response, next) => {
                 COALESCE(sum(sale.total_amount), 0)::numeric(22, 2)::text AS revenue
          FROM public.sales AS sale
          CROSS JOIN bounds
-         WHERE sale.sold_at >= bounds.today
+         WHERE sale.shop_id = $1
+           AND sale.sold_at >= bounds.today
            AND sale.sold_at < bounds.today + interval '1 day'
        ),
        today_profit AS (
@@ -50,9 +52,11 @@ dashboardRouter.get("/", async (_request, response, next) => {
                   0
                 )::numeric(22, 2)::text AS profit
          FROM public.sales AS sale
-         JOIN public.sale_items AS item ON item.sale_id = sale.sale_id
+         JOIN public.sale_items AS item
+           ON item.sale_id = sale.sale_id AND item.shop_id = sale.shop_id
          CROSS JOIN bounds
-         WHERE sale.sold_at >= bounds.today
+         WHERE sale.shop_id = $1
+           AND sale.sold_at >= bounds.today
            AND sale.sold_at < bounds.today + interval '1 day'
        ),
        unavailable_profit AS (
@@ -62,9 +66,11 @@ dashboardRouter.get("/", async (_request, response, next) => {
                     AND sale.sold_at < bounds.today + interval '1 day'
                 )::integer AS today_items
          FROM public.sale_items AS item
-         JOIN public.sales AS sale ON sale.sale_id = item.sale_id
+         JOIN public.sales AS sale
+           ON sale.sale_id = item.sale_id AND sale.shop_id = item.shop_id
          CROSS JOIN bounds
-         WHERE item.purchase_price_snapshot IS NULL
+         WHERE sale.shop_id = $1
+           AND item.purchase_price_snapshot IS NULL
        ),
        days AS (
          SELECT generated_day::date AS day
@@ -77,7 +83,8 @@ dashboardRouter.get("/", async (_request, response, next) => {
                 sum(sale.total_amount)::numeric(22, 2)::text AS revenue
          FROM public.sales AS sale
          CROSS JOIN bounds
-         WHERE sale.sold_at >= bounds.chart_start
+         WHERE sale.shop_id = $1
+           AND sale.sold_at >= bounds.chart_start
            AND sale.sold_at < bounds.today + interval '1 day'
          GROUP BY sale.sold_at::date
        ),
@@ -85,6 +92,7 @@ dashboardRouter.get("/", async (_request, response, next) => {
          SELECT DISTINCT ON (audit.product_id)
                 audit.product_id, audit.status
          FROM public.stock_audits AS audit
+         WHERE audit.shop_id = $1
          ORDER BY audit.product_id, audit.audited_at DESC, audit.audit_id DESC
        ),
        stock_mismatches AS (
@@ -95,7 +103,7 @@ dashboardRouter.get("/", async (_request, response, next) => {
        payment_mismatches AS (
          SELECT count(*)::integer AS count
          FROM public.payment_reconciliations
-         WHERE status <> 'PAYMENT_MATCHED'
+         WHERE shop_id = $1 AND status <> 'PAYMENT_MATCHED'
        ),
        low_stock_list AS (
          SELECT product_status.product_id, product_status.product_name,
@@ -125,10 +133,13 @@ dashboardRouter.get("/", async (_request, response, next) => {
                 sum(item.quantity)::bigint AS units_sold,
                 sum(item.subtotal)::numeric(22, 2)::text AS revenue
          FROM public.sales AS sale
-         JOIN public.sale_items AS item ON item.sale_id = sale.sale_id
-         JOIN public.products AS product ON product.product_id = item.product_id
+         JOIN public.sale_items AS item
+           ON item.sale_id = sale.sale_id AND item.shop_id = sale.shop_id
+         JOIN public.products AS product
+           ON product.product_id = item.product_id AND product.shop_id = item.shop_id
          CROSS JOIN bounds
-         WHERE sale.sold_at >= bounds.today - 29
+         WHERE sale.shop_id = $1
+           AND sale.sold_at >= bounds.today - 29
            AND sale.sold_at < bounds.today + interval '1 day'
          GROUP BY product.product_id, product.product_name, product.barcode
          ORDER BY sum(item.quantity) DESC, sum(item.subtotal) DESC,
@@ -142,9 +153,12 @@ dashboardRouter.get("/", async (_request, response, next) => {
                 COALESCE(product.barcode, activity.metadata->>'barcode') AS barcode,
                 activity.quantity, activity.created_at
          FROM public.staff_activities AS activity
-         JOIN public.users AS user_row ON user_row.id = activity.user_id
-         LEFT JOIN public.products AS product ON product.product_id = activity.product_id
-         WHERE user_row.role = 'staff'
+         JOIN public.users AS user_row
+           ON user_row.id = activity.user_id AND user_row.shop_id = activity.shop_id
+         LEFT JOIN public.products AS product
+           ON product.product_id = activity.product_id
+          AND product.shop_id = activity.shop_id
+         WHERE activity.shop_id = $1 AND user_row.role = 'staff'
          ORDER BY activity.created_at DESC, activity.activity_id DESC
          LIMIT 8
        )
@@ -193,7 +207,8 @@ dashboardRouter.get("/", async (_request, response, next) => {
        CROSS JOIN today_profit
        CROSS JOIN unavailable_profit
        CROSS JOIN stock_mismatches
-       CROSS JOIN payment_mismatches`,
+       CROSS JOIN payment_mismatches       `,
+       [request.authUser.shop_id],
     );
     const dashboard = result.rows[0];
     response.json({

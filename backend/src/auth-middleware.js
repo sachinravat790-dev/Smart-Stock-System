@@ -11,9 +11,11 @@ export async function requireUser(request, response, next) {
 
   try {
     const result = await databasePool.query(
-      `SELECT id, name, role
-       FROM public.users
-       WHERE id = $1`,
+      `SELECT user_row.id, user_row.name, user_row.role,
+              user_row.shop_id, shop.shop_name
+       FROM public.users AS user_row
+       JOIN public.shops AS shop ON shop.shop_id = user_row.shop_id
+       WHERE user_row.id = $1`,
       [request.session.userId],
     );
     const user = result.rows[0];

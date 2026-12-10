@@ -32,8 +32,9 @@ paymentReconciliationRouter.get("/summary", async (request, response, next) => {
        expected AS (
          SELECT payment_method, sum(total_amount)::numeric(22, 2) AS amount
          FROM public.sales
-         WHERE sold_at >= $1::date
-           AND sold_at < $2::date + interval '1 day'
+         WHERE shop_id = $1
+           AND sold_at >= $2::date
+           AND sold_at < $3::date + interval '1 day'
          GROUP BY payment_method
        )
        SELECT methods.payment_method,
@@ -42,12 +43,13 @@ paymentReconciliationRouter.get("/summary", async (request, response, next) => {
        FROM methods
        LEFT JOIN expected USING (payment_method)
        LEFT JOIN public.payment_reconciliations AS reconciliation
-         ON reconciliation.period_start = $1::date
-        AND reconciliation.period_end = $2::date
+         ON reconciliation.period_start = $2::date
+        AND reconciliation.period_end = $3::date
         AND reconciliation.payment_method = methods.payment_method
+        AND reconciliation.shop_id = $1
        ORDER BY CASE methods.payment_method
          WHEN 'CASH' THEN 1 WHEN 'UPI' THEN 2 ELSE 3 END`,
-      [period_start, period_end],
+      [request.authUser.shop_id, period_start, period_end],
     );
     const methods = result.rows.map((row) => {
       const expectedCents = parseMoneyToCents(row.expected_amount);
@@ -106,14 +108,16 @@ paymentReconciliationRouter.get("/staff-summary", async (request, response, next
        FROM public.users AS staff
        LEFT JOIN public.sales AS sale
          ON sale.sold_by = staff.id
-        AND sale.sold_at >= $1::date
-        AND sale.sold_at < $2::date + interval '1 day'
-        AND ($3::text IS NULL OR sale.payment_method = $3)
-       WHERE staff.role = 'staff'
-         AND ($4::uuid IS NULL OR staff.id = $4)
+        AND sale.shop_id = staff.shop_id
+        AND sale.sold_at >= $2::date
+        AND sale.sold_at < $3::date + interval '1 day'
+        AND ($4::text IS NULL OR sale.payment_method = $4)
+       WHERE staff.shop_id = $1
+         AND staff.role = 'staff'
+         AND ($5::uuid IS NULL OR staff.id = $5)
        GROUP BY staff.id, staff.name
        ORDER BY staff.name`,
-      [period_start, period_end, payment_method, staff_id],
+      [request.authUser.shop_id, period_start, period_end, payment_method, staff_id],
     );
     response.json({ success: true, staff: result.rows });
   } catch (error) {
@@ -127,9 +131,9 @@ paymentReconciliationRouter.get("/history", async (request, response, next) => {
     response.status(400).json({ success: false, error: validation.error });
     return;
   }
-  const conditions = [];
-  const values = [];
+  const values = [request.authUser.shop_id];
   const { dateFrom, dateTo, paymentMethod, status, reconciledBy } = validation.filters;
+  const conditions = ["reconciliation.shop_id = $1"];
   if (dateFrom) {
     values.push(dateFrom);
     conditions.push(`reconciliation.period_end >= $${values.length}::date`);
@@ -162,7 +166,9 @@ paymentReconciliationRouter.get("/history", async (request, response, next) => {
                 user_row.name AS reconciled_by_name,
                 reconciliation.reconciled_at
          FROM public.payment_reconciliations AS reconciliation
-         JOIN public.users AS user_row ON user_row.id = reconciliation.reconciled_by
+         JOIN public.users AS user_row
+           ON user_row.id = reconciliation.reconciled_by
+          AND user_row.shop_id = reconciliation.shop_id
          ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
          ORDER BY reconciliation.period_start DESC,
                   reconciliation.period_end DESC,
@@ -172,7 +178,10 @@ paymentReconciliationRouter.get("/history", async (request, response, next) => {
       databasePool.query(
         `SELECT DISTINCT user_row.id, user_row.name
          FROM public.payment_reconciliations AS reconciliation
-         JOIN public.users AS user_row ON user_row.id = reconciliation.reconciled_by
+         JOIN public.users AS user_row
+           ON user_row.id = reconciliation.reconciled_by
+          AND user_row.shop_id = reconciliation.shop_id
+         WHERE reconciliation.shop_id = $1
          ORDER BY user_row.name`,
       ),
     ]);
@@ -199,10 +208,15 @@ paymentReconciliationRouter.post("/", async (request, response, next) => {
     const expected = await client.query(
       `SELECT payment_method, COALESCE(sum(total_amount), 0)::numeric(22, 2)::text AS amount
        FROM public.sales
-       WHERE sold_at >= $1::date
-         AND sold_at < $2::date + interval '1 day'
+       WHERE shop_id = $1
+         AND sold_at >= $2::date
+         AND sold_at < $3::date + interval '1 day'
        GROUP BY payment_method`,
-      [validation.reconciliation.period_start, validation.reconciliation.period_end],
+      [
+        request.authUser.shop_id,
+        validation.reconciliation.period_start,
+        validation.reconciliation.period_end,
+      ],
     );
     const expectedByMethod = new Map(
       expected.rows.map((row) => [row.payment_method, row.amount]),
@@ -219,9 +233,9 @@ paymentReconciliationRouter.post("/", async (request, response, next) => {
       const difference = actualCents - expectedCents;
       const result = await client.query(
         `INSERT INTO public.payment_reconciliations (
-           period_start, period_end, payment_method, expected_amount, actual_amount,
+           shop_id, period_start, period_end, payment_method, expected_amount, actual_amount,
            difference, status, reason, notes, reconciled_by
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING reconciliation_id, period_start::text AS period_start,
                    period_end::text AS period_end, payment_method,
                    expected_amount::text AS expected_amount,
@@ -229,6 +243,7 @@ paymentReconciliationRouter.post("/", async (request, response, next) => {
                    difference::text AS difference, status, reason, notes,
                    reconciled_by, reconciled_at`,
         [
+          request.authUser.shop_id,
           validation.reconciliation.period_start,
           validation.reconciliation.period_end,
           method,
@@ -243,6 +258,7 @@ paymentReconciliationRouter.post("/", async (request, response, next) => {
       );
       inserted.push(result.rows[0]);
       await recordStaffActivity(client, {
+        shopId: request.authUser.shop_id,
         userId: request.authUser.id,
         actionType: "PAYMENT_RECONCILIATION",
         referenceType: "PAYMENT_RECONCILIATION",
@@ -306,9 +322,12 @@ paymentReconciliationRouter.get("/:reconciliationId", async (request, response, 
               user_row.name AS reconciled_by_name,
               reconciliation.reconciled_at
        FROM public.payment_reconciliations AS reconciliation
-       JOIN public.users AS user_row ON user_row.id = reconciliation.reconciled_by
-       WHERE reconciliation.reconciliation_id = $1`,
-      [request.params.reconciliationId],
+       JOIN public.users AS user_row
+         ON user_row.id = reconciliation.reconciled_by
+        AND user_row.shop_id = reconciliation.shop_id
+       WHERE reconciliation.reconciliation_id = $1
+         AND reconciliation.shop_id = $2`,
+      [request.params.reconciliationId, request.authUser.shop_id],
     );
     if (!result.rowCount) {
       response.status(404).json({

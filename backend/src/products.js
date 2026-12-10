@@ -28,7 +28,7 @@ productsRouter.use(requireUser, (request, response, next) => {
   next();
 });
 
-productsRouter.get("/alerts", async (_request, response, next) => {
+productsRouter.get("/alerts", async (request, response, next) => {
   try {
     const result = await databasePool.query(
       `SELECT CURRENT_DATE::text AS as_of_date,
@@ -47,7 +47,9 @@ productsRouter.get("/alerts", async (_request, response, next) => {
                 WHERE current_stock > 0 AND current_stock <= minimum_stock
               ))::integer AS low_stock,
               (count(*) FILTER (WHERE current_stock = 0))::integer AS out_of_stock
-       FROM public.products`,
+       FROM public.products
+       WHERE shop_id = $1`,
+      [request.authUser.shop_id],
     );
     response.json({ success: true, alerts: result.rows[0] });
   } catch (error) {
@@ -89,8 +91,8 @@ productsRouter.post("/parse-assistant-input", async (request, response, next) =>
 
 productsRouter.get("/", async (request, response, next) => {
   try {
-    const filters = [];
-    const values = [];
+    const filters = ["shop_id = $1"];
+    const values = [request.authUser.shop_id];
 
     const search = typeof request.query.search === "string"
       ? request.query.search.trim()
@@ -199,13 +201,14 @@ productsRouter.post("/", async (request, response, next) => {
     await client.query("BEGIN");
     const result = await client.query(
       `INSERT INTO public.products (
-        product_name, barcode, category, brand, purchase_price, selling_price,
+        shop_id, product_name, barcode, category, brand, purchase_price, selling_price,
         current_stock, minimum_stock, expiry_date, product_image
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING ${productColumns}`,
-      productValues(validation.product),
+      [request.authUser.shop_id, ...productValues(validation.product)],
     );
     await recordStaffActivity(client, {
+      shopId: request.authUser.shop_id,
       userId: request.authUser.id,
       actionType: "ADD_PRODUCT",
       productId: result.rows[0].product_id,
@@ -245,8 +248,8 @@ productsRouter.get("/:productId", async (request, response, next) => {
     const result = await databasePool.query(
       `SELECT ${productColumns}
        FROM public.products
-       WHERE product_id = $1`,
-      [request.params.productId],
+       WHERE product_id = $1 AND shop_id = $2`,
+      [request.params.productId, request.authUser.shop_id],
     );
     if (!result.rowCount) {
       response.status(404).json({ success: false, error: "Product not found." });
@@ -273,8 +276,11 @@ productsRouter.put("/:productId", async (request, response, next) => {
   try {
     await client.query("BEGIN");
     const existing = await client.query(
-      "SELECT product_id, product_name, barcode FROM public.products WHERE product_id = $1 FOR UPDATE",
-      [request.params.productId],
+      `SELECT product_id, product_name, barcode
+       FROM public.products
+       WHERE product_id = $1 AND shop_id = $2
+       FOR UPDATE`,
+      [request.params.productId, request.authUser.shop_id],
     );
     if (!existing.rowCount) {
       await client.query("ROLLBACK");
@@ -289,11 +295,12 @@ productsRouter.put("/:productId", async (request, response, next) => {
         purchase_price = $5, selling_price = $6, current_stock = $7,
         minimum_stock = $8, expiry_date = $9, product_image = $10,
         updated_at = now()
-       WHERE product_id = $11
+       WHERE product_id = $11 AND shop_id = $12
        RETURNING ${productColumns}`,
-      values,
+      [...values, request.authUser.shop_id],
     );
     await recordStaffActivity(client, {
+      shopId: request.authUser.shop_id,
       userId: request.authUser.id,
       actionType: "UPDATE_PRODUCT",
       productId: result.rows[0].product_id,
@@ -331,8 +338,10 @@ productsRouter.delete("/:productId", async (request, response, next) => {
 
   try {
     const result = await databasePool.query(
-      "DELETE FROM public.products WHERE product_id = $1 RETURNING product_id",
-      [request.params.productId],
+      `DELETE FROM public.products
+       WHERE product_id = $1 AND shop_id = $2
+       RETURNING product_id`,
+      [request.params.productId, request.authUser.shop_id],
     );
     if (!result.rowCount) {
       response.status(404).json({ success: false, error: "Product not found." });

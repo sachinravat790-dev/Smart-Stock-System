@@ -184,47 +184,19 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [setupRequired, setSetupRequired] = useState(false);
-  const [setupChecked, setSetupChecked] = useState(false);
-  const [setupError, setSetupError] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [registerMode, setRegisterMode] = useState(false);
+  const [shopName, setShopName] = useState("");
   const [name, setName] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
-  useEffect(() => {
-    let active = true;
-
-    async function checkSetupStatus() {
-      try {
-        const response = await apiFetch("/api/auth/setup-status");
-        const result = await response.json();
-        if (!response.ok) {
-          throw new Error(result.error || "Could not check account setup.");
-        }
-        if (active) setSetupRequired(result.setupRequired === true);
-      } catch {
-        if (active) {
-          setSetupError("Could not check account setup. Refresh the page to try again, or sign in.");
-        }
-      } finally {
-        if (active) setSetupChecked(true);
-      }
-    }
-
-    void checkSetupStatus();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   async function handleRegister(event) {
     event.preventDefault();
     setError("");
 
-    if (!name.trim()) {
-      setError("Please enter your name.");
+    if (!shopName.trim() || !name.trim()) {
+      setError("Please enter your shop name and Owner name.");
       return;
     }
     if (password.length < 8) {
@@ -242,6 +214,7 @@ function LoginPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          shop_name: shopName.trim(),
           name: name.trim(),
           email: email.trim(),
           password,
@@ -278,16 +251,25 @@ function LoginPage() {
       <section className="login-card">
         <BrandMark />
         <p className="eyebrow">SmartStock workspace</p>
-        <h1>{registerMode ? "Create Owner Account" : "Welcome back"}</h1>
+        <h1>{registerMode ? "Create Shop Account" : "Welcome back"}</h1>
         <p className="muted">
           {registerMode
-            ? "Set up the first owner account for your shop."
+            ? "Create a private SmartStock workspace for your shop."
             : "Sign in to continue to your shop."}
         </p>
-        {setupError && <p className="form-error" role="alert">{setupError}</p>}
         <form className="login-form" onSubmit={registerMode ? handleRegister : handleSubmit}>
           {registerMode && (
             <>
+              <label htmlFor="shopName">Shop name</label>
+              <input
+                id="shopName"
+                type="text"
+                autoComplete="organization"
+                maxLength={160}
+                value={shopName}
+                onChange={(event) => setShopName(event.target.value)}
+                required
+              />
               <label htmlFor="name">Full name</label>
               <input
                 id="name"
@@ -346,24 +328,22 @@ function LoginPage() {
           <button className="primary-button" disabled={submitting}>
             {submitting
               ? registerMode
-                ? "Creating account…"
+                ? "Creating shop…"
                 : "Signing in…"
               : registerMode
-                ? "Create Owner Account"
+                ? "Create Shop Account"
                 : "Sign in"}
           </button>
-          {setupChecked && setupRequired && (
-            <button
-              type="button"
-              className="register-toggle"
-              onClick={() => {
-                setRegisterMode((current) => !current);
-                setError("");
-              }}
-            >
-              {registerMode ? "Back to Sign in" : "First time here? Create Owner Account"}
-            </button>
-          )}
+          <button
+            type="button"
+            className="register-toggle"
+            onClick={() => {
+              setRegisterMode((current) => !current);
+              setError("");
+            }}
+          >
+            {registerMode ? "Already have an account? Sign in" : "New shop? Create an account"}
+          </button>
         </form>
       </section>
     </main>
@@ -425,7 +405,7 @@ function ProtectedArea({ role }) {
       <main className="main-content">
         <header className="topbar">
           <div>
-            <p className="eyebrow">SmartStock · Phase 1</p>
+            <p className="eyebrow">{user.shop_name || "SmartStock"} · Phase 1</p>
             <span className="topbar-welcome">Hello, {user.name}</span>
           </div>
           <span className={`role-pill ${role}`}>{role}</span>

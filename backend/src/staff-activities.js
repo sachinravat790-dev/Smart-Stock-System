@@ -14,15 +14,17 @@ staffActivitiesRouter.get("/summary", async (request, response, next) => {
     return;
   }
   const { dateFrom, dateTo } = validation.filters;
-  const values = [];
-  const predicates = ["user_row.role = 'staff'"];
+  const values = [request.authUser.shop_id];
+  const datePredicates = [];
   if (dateFrom) {
     values.push(dateFrom);
-    predicates.push(`activity.created_at >= $${values.length}::date`);
+    datePredicates.push(`activity.created_at >= $${values.length}::date`);
   }
   if (dateTo) {
     values.push(dateTo);
-    predicates.push(`activity.created_at < $${values.length}::date + interval '1 day'`);
+    datePredicates.push(
+      `activity.created_at < $${values.length}::date + interval '1 day'`,
+    );
   }
   try {
     const result = await databasePool.query(
@@ -35,9 +37,10 @@ staffActivitiesRouter.get("/summary", async (request, response, next) => {
        FROM public.users AS user_row
        LEFT JOIN public.staff_activities AS activity
          ON activity.user_id = user_row.id
-         ${dateFrom ? `AND activity.created_at >= $1::date` : ""}
-         ${dateTo ? `AND activity.created_at < $${dateFrom ? 2 : 1}::date + interval '1 day'` : ""}
-       WHERE user_row.role = 'staff'
+        AND activity.shop_id = user_row.shop_id
+          ${datePredicates.length ? `AND ${datePredicates.join(" AND ")}` : ""}
+       WHERE user_row.shop_id = $1
+          AND user_row.role = 'staff'
        GROUP BY user_row.id, user_row.name
        ORDER BY user_row.name`,
       values,
@@ -56,8 +59,8 @@ staffActivitiesRouter.get("/", async (request, response, next) => {
   }
   const { userId, actionType, productSearch, dateFrom, dateTo, referenceType, referenceId, page, limit } =
     validation.filters;
-  const values = [];
-  const predicates = [];
+  const values = [request.authUser.shop_id];
+  const predicates = ["activity.shop_id = $1"];
   if (userId) {
     values.push(userId);
     predicates.push(`activity.user_id = $${values.length}`);
@@ -101,8 +104,11 @@ staffActivitiesRouter.get("/", async (request, response, next) => {
       databasePool.query(
         `SELECT count(*)::integer AS total
          FROM public.staff_activities AS activity
-         JOIN public.users AS user_row ON user_row.id = activity.user_id
-         LEFT JOIN public.products AS product ON product.product_id = activity.product_id
+         JOIN public.users AS user_row
+           ON user_row.id = activity.user_id AND user_row.shop_id = activity.shop_id
+         LEFT JOIN public.products AS product
+           ON product.product_id = activity.product_id
+          AND product.shop_id = activity.shop_id
          ${where}`,
         filterValues,
       ),
@@ -115,8 +121,11 @@ staffActivitiesRouter.get("/", async (request, response, next) => {
               activity.metadata, activity.created_at,
               count(*) OVER()::integer AS total
        FROM public.staff_activities AS activity
-       JOIN public.users AS user_row ON user_row.id = activity.user_id
-       LEFT JOIN public.products AS product ON product.product_id = activity.product_id
+       JOIN public.users AS user_row
+         ON user_row.id = activity.user_id AND user_row.shop_id = activity.shop_id
+       LEFT JOIN public.products AS product
+         ON product.product_id = activity.product_id
+        AND product.shop_id = activity.shop_id
        ${where}
        ORDER BY activity.created_at DESC, activity.activity_id DESC
        LIMIT $${limitParameter} OFFSET $${offsetParameter}`,
@@ -133,7 +142,7 @@ staffActivitiesRouter.get("/", async (request, response, next) => {
         total,
         totalPages: Math.ceil(total / limit),
       },
-      users: await listUsers(),
+      users: await listUsers(request.authUser.shop_id),
     });
   } catch (error) {
     next(error);
@@ -154,10 +163,13 @@ staffActivitiesRouter.get("/:activityId", async (request, response, next) => {
               activity.quantity, activity.reference_type, activity.reference_id,
               activity.metadata, activity.created_at
        FROM public.staff_activities AS activity
-       JOIN public.users AS user_row ON user_row.id = activity.user_id
-       LEFT JOIN public.products AS product ON product.product_id = activity.product_id
-       WHERE activity.activity_id = $1`,
-      [request.params.activityId],
+       JOIN public.users AS user_row
+         ON user_row.id = activity.user_id AND user_row.shop_id = activity.shop_id
+       LEFT JOIN public.products AS product
+         ON product.product_id = activity.product_id
+        AND product.shop_id = activity.shop_id
+       WHERE activity.activity_id = $1 AND activity.shop_id = $2`,
+      [request.params.activityId, request.authUser.shop_id],
     );
     if (!result.rowCount) {
       response.status(404).json({ success: false, error: "Activity not found." });
@@ -169,9 +181,13 @@ staffActivitiesRouter.get("/:activityId", async (request, response, next) => {
   }
 });
 
-async function listUsers() {
+async function listUsers(shopId) {
   const result = await databasePool.query(
-    "SELECT id, name, role FROM public.users ORDER BY role, name",
+    `SELECT id, name, role
+     FROM public.users
+     WHERE shop_id = $1
+     ORDER BY role, name`,
+    [shopId],
   );
   return result.rows;
 }

@@ -24,9 +24,11 @@ salesRouter.get("/product/:barcode", async (request, response, next) => {
       `SELECT ${productColumns}
        FROM public.products AS product
        LEFT JOIN public.product_locations AS location
-         ON location.product_id = product.product_id AND location.is_current
-       WHERE product.barcode = $1`,
-      [barcode],
+         ON location.product_id = product.product_id
+        AND location.shop_id = product.shop_id
+        AND location.is_current
+       WHERE product.barcode = $1 AND product.shop_id = $2`,
+      [barcode, request.authUser.shop_id],
     );
     if (!result.rowCount) {
       response.status(404).json({ success: false, error: "Product not found." });
@@ -55,14 +57,17 @@ salesRouter.get("/products", async (request, response, next) => {
       `SELECT ${productColumns}
        FROM public.products AS product
        LEFT JOIN public.product_locations AS location
-         ON location.product_id = product.product_id AND location.is_current
-       WHERE product.product_name ILIKE $1 ESCAPE '\\'
-          OR COALESCE(product.barcode, '') ILIKE $1 ESCAPE '\\'
-          OR COALESCE(product.category, '') ILIKE $1 ESCAPE '\\'
-          OR COALESCE(product.brand, '') ILIKE $1 ESCAPE '\\'
+         ON location.product_id = product.product_id
+        AND location.shop_id = product.shop_id
+        AND location.is_current
+       WHERE product.shop_id = $1
+         AND (product.product_name ILIKE $2 ESCAPE '\\'
+          OR COALESCE(product.barcode, '') ILIKE $2 ESCAPE '\\'
+          OR COALESCE(product.category, '') ILIKE $2 ESCAPE '\\'
+          OR COALESCE(product.brand, '') ILIKE $2 ESCAPE '\\')
        ORDER BY product.product_name ASC
        LIMIT 20`,
-      [term],
+      [request.authUser.shop_id, term],
     );
     response.json({ success: true, products: result.rows });
   } catch (error) {
@@ -80,9 +85,11 @@ salesRouter.get("/products/:productId", async (request, response, next) => {
       `SELECT ${productColumns}
        FROM public.products AS product
        LEFT JOIN public.product_locations AS location
-         ON location.product_id = product.product_id AND location.is_current
-       WHERE product.product_id = $1`,
-      [request.params.productId],
+         ON location.product_id = product.product_id
+        AND location.shop_id = product.shop_id
+        AND location.is_current
+       WHERE product.product_id = $1 AND product.shop_id = $2`,
+      [request.params.productId, request.authUser.shop_id],
     );
     if (!result.rowCount) {
       response.status(404).json({ success: false, error: "Product not found." });
@@ -110,10 +117,10 @@ salesRouter.post("/", async (request, response, next) => {
       `SELECT product_id, product_name, barcode, purchase_price,
               selling_price, current_stock
        FROM public.products
-       WHERE product_id = ANY($1::uuid[])
+       WHERE product_id = ANY($1::uuid[]) AND shop_id = $2
        ORDER BY product_id
        FOR UPDATE`,
-      [ids],
+      [ids, request.authUser.shop_id],
     );
     const products = new Map(
       lockedProducts.rows.map((product) => [product.product_id, product]),
@@ -189,10 +196,11 @@ salesRouter.post("/", async (request, response, next) => {
     }
 
     const saleResult = await client.query(
-      `INSERT INTO public.sales (sold_by, total_amount, payment_method)
-       VALUES ($1, $2, $3)
+      `INSERT INTO public.sales (shop_id, sold_by, total_amount, payment_method)
+       VALUES ($1, $2, $3, $4)
        RETURNING sale_id, sold_by, total_amount, payment_method, sold_at`,
       [
+        request.authUser.shop_id,
         request.authUser.id,
         centsToAmount(totalCents),
         validation.sale.payment_method,
@@ -203,10 +211,11 @@ salesRouter.post("/", async (request, response, next) => {
     for (const item of saleItems) {
       await client.query(
         `INSERT INTO public.sale_items (
-           sale_id, product_id, quantity, unit_price,
+           shop_id, sale_id, product_id, quantity, unit_price,
            purchase_price_snapshot, subtotal
-         ) VALUES ($1, $2, $3, $4, $5, $6)`,
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
+          request.authUser.shop_id,
           sale.sale_id,
           item.product_id,
           item.quantity,
@@ -223,9 +232,9 @@ salesRouter.post("/", async (request, response, next) => {
       const updated = await client.query(
         `UPDATE public.products
          SET current_stock = current_stock - $1, updated_at = now()
-         WHERE product_id = $2 AND current_stock >= $1
+         WHERE product_id = $2 AND shop_id = $3 AND current_stock >= $1
          RETURNING current_stock`,
-        [item.quantity, item.product_id],
+        [item.quantity, item.product_id, request.authUser.shop_id],
       );
       if (!updated.rowCount) {
         await client.query("ROLLBACK");
@@ -240,6 +249,7 @@ salesRouter.post("/", async (request, response, next) => {
 
     for (const item of saleItems) {
       await recordStaffActivity(client, {
+        shopId: request.authUser.shop_id,
         userId: request.authUser.id,
         actionType: "SALE",
         productId: item.product_id,
@@ -310,12 +320,15 @@ salesRouter.get("/history", async (request, response, next) => {
               sale.sold_at, user_row.id AS sold_by_id, user_row.name AS sold_by,
               count(item.sale_item_id)::integer AS item_count
        FROM public.sales AS sale
-       JOIN public.users AS user_row ON user_row.id = sale.sold_by
-       LEFT JOIN public.sale_items AS item ON item.sale_id = sale.sale_id
+       JOIN public.users AS user_row
+         ON user_row.id = sale.sold_by AND user_row.shop_id = sale.shop_id
+       LEFT JOIN public.sale_items AS item
+         ON item.sale_id = sale.sale_id AND item.shop_id = sale.shop_id
+       WHERE sale.shop_id = $1
        GROUP BY sale.sale_id, user_row.id, user_row.name
        ORDER BY sale.sold_at DESC
-       LIMIT $1`,
-      [limit],
+       LIMIT $2`,
+      [request.authUser.shop_id, limit],
     );
     response.json({ success: true, sales: result.rows });
   } catch (error) {
@@ -340,9 +353,10 @@ salesRouter.get("/:saleId", async (request, response, next) => {
       `SELECT sale.sale_id, sale.total_amount, sale.payment_method,
               sale.sold_at, user_row.id AS sold_by_id, user_row.name AS sold_by
        FROM public.sales AS sale
-       JOIN public.users AS user_row ON user_row.id = sale.sold_by
-       WHERE sale.sale_id = $1`,
-      [request.params.saleId],
+       JOIN public.users AS user_row
+         ON user_row.id = sale.sold_by AND user_row.shop_id = sale.shop_id
+       WHERE sale.sale_id = $1 AND sale.shop_id = $2`,
+      [request.params.saleId, request.authUser.shop_id],
     );
     if (!saleResult.rowCount) {
       response.status(404).json({ success: false, error: "Sale not found." });
@@ -352,10 +366,11 @@ salesRouter.get("/:saleId", async (request, response, next) => {
       `SELECT item.sale_item_id, item.product_id, product.product_name,
               product.barcode, item.quantity, item.unit_price, item.subtotal
        FROM public.sale_items AS item
-       JOIN public.products AS product ON product.product_id = item.product_id
-       WHERE item.sale_id = $1
+       JOIN public.products AS product
+         ON product.product_id = item.product_id AND product.shop_id = item.shop_id
+       WHERE item.sale_id = $1 AND item.shop_id = $2
        ORDER BY item.created_at, item.sale_item_id`,
-      [request.params.saleId],
+      [request.params.saleId, request.authUser.shop_id],
     );
     response.json({
       success: true,
