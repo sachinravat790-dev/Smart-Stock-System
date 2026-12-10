@@ -4,6 +4,16 @@ import { databasePool } from "./database.js";
 import { isValidDate, validateProduct } from "./product-validation.js";
 import { expiryStatusFilters, productStatusColumns } from "./product-status.js";
 import { recordStaffActivity } from "./staff-activity.js";
+import {
+  AssistantConfigurationError,
+  AssistantProviderError,
+  AssistantTimeoutError,
+  requestProductDraft,
+} from "./assistant-service.js";
+import {
+  validateProductAssistantDraft,
+  validateProductAssistantText,
+} from "./product-assistant-validation.js";
 
 export const productsRouter = Router();
 
@@ -41,6 +51,38 @@ productsRouter.get("/alerts", async (_request, response, next) => {
     );
     response.json({ success: true, alerts: result.rows[0] });
   } catch (error) {
+    next(error);
+  }
+});
+
+productsRouter.post("/parse-assistant-input", async (request, response, next) => {
+  const validation = validateProductAssistantText(request.body);
+  if (!validation.valid) {
+    response.status(400).json({ success: false, error: validation.error });
+    return;
+  }
+
+  try {
+    const generatedDraft = await requestProductDraft(validation.text);
+    const draft = validateProductAssistantDraft(generatedDraft);
+    if (!draft.valid) {
+      response.status(502).json({ success: false, error: draft.error });
+      return;
+    }
+    response.json({ success: true, product: draft.product });
+  } catch (error) {
+    if (error instanceof AssistantConfigurationError) {
+      response.status(503).json({ success: false, error: error.message });
+      return;
+    }
+    if (error instanceof AssistantTimeoutError) {
+      response.status(504).json({ success: false, error: error.message });
+      return;
+    }
+    if (error instanceof AssistantProviderError) {
+      response.status(502).json({ success: false, error: error.message });
+      return;
+    }
     next(error);
   }
 });

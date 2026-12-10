@@ -7,6 +7,7 @@ import {
   AssistantProviderError,
   assistantSystemInstructions,
   requestAssistantAnswer,
+  requestProductDraft,
 } from "../src/assistant-service.js";
 
 test("assistant question validation trims and bounds input", () => {
@@ -201,6 +202,42 @@ test("assistant provider errors do not expose provider response bodies", async (
       return true;
     },
   );
+});
+
+test("product draft assistant extracts only supplied text without database tools", async () => {
+  let requestBody;
+  const draft = JSON.stringify({
+    product_name: "Tea",
+    barcode: null,
+    category: "Grocery",
+    brand: null,
+    purchase_price: 50,
+    selling_price: 70,
+    current_stock: 2,
+    minimum_stock: null,
+    expiry_date: null,
+  });
+  const result = await requestProductDraft("Tea, cost 50, selling 70, stock 2", {
+    apiKey: "test-secret",
+    fetchImpl: async (_url, options) => {
+      requestBody = JSON.parse(options.body);
+      return {
+        ok: true,
+        async json() {
+          return { choices: [{ message: { content: draft } }] };
+        },
+      };
+    },
+  });
+
+  assert.equal(result, draft);
+  assert.deepEqual(JSON.parse(requestBody.messages[1].content), {
+    product_text: "Tea, cost 50, selling 70, stock 2",
+  });
+  assert.match(requestBody.messages[0].content, /Never guess/);
+  assert.match(requestBody.messages[0].content, /Do not create a product/);
+  assert.equal(requestBody.tools, undefined);
+  assert.equal(requestBody.max_completion_tokens, 350);
 });
 
 test("assistant system instructions require unavailable historical costs to be disclosed", () => {

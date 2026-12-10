@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "./api.js";
 
 const emptyProduct = {
@@ -324,10 +324,144 @@ function ProductEditor({ initialProduct, onClose, onSave }) {
   }));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [assistantText, setAssistantText] = useState("");
+  const [assistantMessage, setAssistantMessage] = useState("");
+  const [assistantError, setAssistantError] = useState("");
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speechLanguage, setSpeechLanguage] = useState("hi-IN");
+  const speechRecognition = useRef(null);
   const editing = Boolean(initialProduct.product_id);
+
+  useEffect(() => () => speechRecognition.current?.abort(), []);
 
   function change(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function fillFromAssistantText(text) {
+    const normalizedText = text.trim();
+    if (!normalizedText) {
+      setAssistantError("Add or speak product details first.");
+      return;
+    }
+    if (normalizedText.length > 2000) {
+      setAssistantError("Recognized text is too long. Edit it to 2,000 characters or fewer and try again.");
+      return;
+    }
+
+    setAssistantBusy(true);
+    setAssistantError("");
+    setAssistantMessage("");
+    try {
+      const response = await apiFetch("/api/products/parse-assistant-input", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: normalizedText }),
+      });
+      const result = await readJson(response);
+      if (!response.ok) throw new Error(result.error || "Could not read product details.");
+
+      const draft = Object.fromEntries(
+        Object.entries(result.product || {})
+          .filter(([, value]) => value !== null && value !== undefined)
+          .map(([field, value]) => [field, String(value)]),
+      );
+      if (!Object.keys(draft).length) {
+        throw new Error("AI could not identify product details. Try a clearer label or say the details again.");
+      }
+
+      setForm((current) => ({ ...current, ...draft }));
+      setAssistantMessage("Details added to the form. Review every field before saving.");
+    } catch (assistantFailure) {
+      setAssistantError(assistantFailure.message);
+    } finally {
+      setAssistantBusy(false);
+    }
+  }
+
+  async function readProductLabel(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setAssistantError("Choose an image file to scan the product label.");
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setAssistantError("Choose an image smaller than 12 MB.");
+      return;
+    }
+
+    setAssistantBusy(true);
+    setAssistantError("");
+    setAssistantMessage("Reading the label in your browser…");
+    let worker;
+    try {
+      const { createWorker } = await import("tesseract.js");
+      worker = await createWorker("eng");
+      const { data } = await worker.recognize(file);
+      const recognizedText = data.text.trim();
+      if (!recognizedText) {
+        throw new Error("No readable text found. Try a clear, well-lit photo of the label.");
+      }
+      setAssistantText(recognizedText);
+      setAssistantBusy(false);
+      await fillFromAssistantText(recognizedText);
+    } catch (photoError) {
+      setAssistantError(photoError.message || "Could not read this product label.");
+      setAssistantMessage("");
+      setAssistantBusy(false);
+    } finally {
+      if (worker) {
+        try {
+          await worker.terminate();
+        } catch {
+          setAssistantError("The label reader could not shut down cleanly. Close and reopen the product form.");
+          setAssistantMessage("");
+        }
+      }
+    }
+  }
+
+  function startVoiceEntry() {
+    if (listening) {
+      speechRecognition.current?.stop();
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setAssistantError("Voice recognition is not supported in this browser. You can type the product details below.");
+      return;
+    }
+
+    setAssistantError("");
+    setAssistantMessage("");
+    const recognition = new SpeechRecognition();
+    recognition.lang = speechLanguage;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim() || "";
+      setAssistantText(transcript);
+      if (transcript) void fillFromAssistantText(transcript);
+      else setAssistantError("No speech was recognized. Please try again.");
+    };
+    recognition.onerror = (event) => {
+      setAssistantError(event.error === "not-allowed"
+        ? "Microphone permission was denied. Allow microphone access and try again."
+        : "Voice recognition failed. Please try again or type the product details.");
+    };
+    recognition.onend = () => setListening(false);
+    speechRecognition.current = recognition;
+
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      setAssistantError("Could not start voice recognition. Please try again.");
+    }
   }
 
   async function submit(event) {
@@ -351,7 +485,7 @@ function ProductEditor({ initialProduct, onClose, onSave }) {
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
+      if (event.target === event.currentTarget && !assistantBusy && !listening) onClose();
     }}>
       <section className="product-modal" role="dialog" aria-modal="true" aria-labelledby="product-form-title">
         <div className="modal-heading">
@@ -359,9 +493,71 @@ function ProductEditor({ initialProduct, onClose, onSave }) {
             <p className="eyebrow">Inventory</p>
             <h2 id="product-form-title">{editing ? "Edit product" : "Add product"}</h2>
           </div>
-          <button className="icon-button" aria-label="Close" onClick={onClose}>×</button>
+          <button className="icon-button" aria-label="Close" onClick={onClose} disabled={assistantBusy || listening}>×</button>
         </div>
         <form className="product-form" onSubmit={submit}>
+          {!editing && (
+            <section className="product-assistant-tools field-span-two" aria-label="AI product entry">
+              <div>
+                <h3>Add details with a photo or voice</h3>
+                <p>OCR works best with clear English labels, is processed in your browser, and may need internet to load its OCR model; only recognized text is sent to the configured AI. Voice uses browser speech recognition, which may require internet; only its transcript is sent to the AI. SmartStock does not save the photo or audio.</p>
+              </div>
+              <div className="product-assistant-actions">
+                <label className="secondary-button product-photo-button">
+                  {assistantBusy ? "Reading…" : "Take label photo"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(event) => void readProductLabel(event)}
+                    disabled={assistantBusy || listening}
+                    aria-label="Take or choose product label photo"
+                  />
+                </label>
+                <select
+                  aria-label="Voice recognition language"
+                  value={speechLanguage}
+                  onChange={(event) => setSpeechLanguage(event.target.value)}
+                  disabled={assistantBusy || listening}
+                >
+                  <option value="hi-IN">Hindi / Hinglish</option>
+                  <option value="en-IN">English (India)</option>
+                </select>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={startVoiceEntry}
+                  disabled={assistantBusy}
+                >
+                  {listening ? "Stop listening" : "Speak product details"}
+                </button>
+              </div>
+              <label className="product-assistant-transcript">
+                Recognized or typed details
+                <textarea
+                  rows="3"
+                  maxLength="2000"
+                  value={assistantText}
+                  onChange={(event) => setAssistantText(event.target.value)}
+                  placeholder="Example: Tata salt, purchase price 20 rupees, selling price 25 rupees, stock 12"
+                  disabled={assistantBusy || listening}
+                />
+              </label>
+              <div className="product-assistant-footer">
+                <span role={assistantError ? "alert" : "status"}>
+                  {assistantError || assistantMessage}
+                </span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void fillFromAssistantText(assistantText)}
+                  disabled={assistantBusy || listening || !assistantText.trim()}
+                >
+                  {assistantBusy ? "Processing…" : "Use AI to fill fields"}
+                </button>
+              </div>
+            </section>
+          )}
           <label className="field-span-two">
             Product name <span className="required-mark">*</span>
             <input maxLength="160" value={form.product_name} onChange={(event) => change("product_name", event.target.value)} required />
@@ -404,8 +600,8 @@ function ProductEditor({ initialProduct, onClose, onSave }) {
           </label>
           {error && <p className="form-error field-span-two" role="alert">{error}</p>}
           <div className="form-actions field-span-two">
-            <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
-            <button className="primary-button" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Add product"}</button>
+            <button type="button" className="secondary-button" onClick={onClose} disabled={saving || assistantBusy || listening}>Cancel</button>
+            <button className="primary-button" disabled={saving || assistantBusy || listening}>{saving ? "Saving…" : editing ? "Save changes" : "Add product"}</button>
           </div>
         </form>
       </section>

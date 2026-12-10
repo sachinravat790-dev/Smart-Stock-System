@@ -7,7 +7,7 @@ database.
 
 ## Technology stack
 
-- Frontend: React and Vite
+- Frontend: React, Vite, and Tesseract.js for in-browser label OCR
 - Backend: Node.js and Express
 - Database: Supabase PostgreSQL, accessed by the backend with `pg`
 - Authentication: bcrypt password hashes and PostgreSQL-backed HTTP sessions
@@ -32,6 +32,7 @@ Smart-Stock-System/
 │   │   ├── location-validation.js
 │   │   ├── migrate.js
 │   │   ├── product-locations.js
+│   │   ├── product-assistant-validation.js
 │   │   ├── product-validation.js
 │   │   ├── product-status.js
 │   │   ├── products.js
@@ -50,6 +51,7 @@ Smart-Stock-System/
 │   │   ├── access.test.js
 │   │   ├── location-validation.test.js
 │   │   ├── product-validation.test.js
+│   │   ├── product-assistant-validation.test.js
 │   │   ├── product-status.test.js
 │   │   ├── receiving-validation.test.js
 │   │   ├── sales-validation.test.js
@@ -220,6 +222,17 @@ The inventory filters support product name, barcode, category, and brand
 search; category and stock status selection; and an expiry-date range.
 Product details include every stored product field. Product images are stored
 as optional HTTP/HTTPS URLs.
+
+When adding a product, Owners can take or choose a label photo for in-browser
+English OCR, or speak product details in Hindi/Hinglish or English (India).
+The configured AI converts recognized text into a draft; it never creates the
+product itself. Review and correct every field, then explicitly select Add
+product to save through the existing API. Photos are processed locally and
+not stored; recognized text is sent to the configured AI provider. Browser
+speech recognition may require an internet connection and can use the
+browser's speech service. The browser may download the English OCR model from
+the Tesseract.js CDN on first use. This does not add image storage or database
+changes.
 
 ## Phase 3 stock receiving
 
@@ -435,6 +448,12 @@ key is absent, the endpoint returns a clear configuration response. The
 provider has no tools or database connection and cannot modify SmartStock
 records. Questions are limited to 500 characters; chats are kept only in the
 current browser page and are not stored in the database.
+
+The Add Product form also offers a separate text-extraction endpoint,
+`POST /api/products/parse-assistant-input`, for photo OCR or browser speech
+transcripts. It is Owner-only, returns validated draft fields, and does not
+write to the database. The existing Add Product action is still the only
+operation that creates the product.
 
 Dashboard access requires an authenticated Owner session. Staff are denied by
 the backend; unauthenticated requests receive HTTP 401. Empty chart, list, and
