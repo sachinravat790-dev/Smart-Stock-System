@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { ThemeToggle } from "./ThemeContext.jsx";
 
 const features = [
   {
@@ -167,6 +168,7 @@ export default function LandingPage() {
             <a href="#how-it-works">How it works</a>
           </nav>
           <div className="landing-header-actions">
+            <ThemeToggle />
             <Link className="landing-signin" to="/login">Sign in</Link>
             <Link className="landing-header-cta" to="/login?mode=register">Create your shop</Link>
           </div>

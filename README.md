@@ -15,6 +15,9 @@ Staff access, reports, the AI Assistant, and profiles.
 Owners and Staff can search for products by voice in Hindi/Hinglish or English
 and hear the product's saved rack and shelf location.
 
+Visitors, Owners, and Staff can switch between light and dark appearance; the
+selected theme is saved in the browser.
+
 ## Technology stack
 
 - Frontend: React, Vite, and Tesseract.js for in-browser label OCR

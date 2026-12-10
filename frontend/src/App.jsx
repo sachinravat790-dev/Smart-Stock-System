@@ -25,6 +25,7 @@ import DashboardPage from "./Dashboard.jsx";
 import ReportsPage from "./Reports.jsx";
 import AIAssistantPage from "./AIAssistant.jsx";
 import LandingPage from "./LandingPage.jsx";
+import { ThemeProvider, ThemeToggle } from "./ThemeContext.jsx";
 import { apiFetch } from "./api.js";
 
 const AuthContext = createContext(null);
@@ -136,25 +137,27 @@ function useAuth() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginRoute />} />
-          <Route element={<RequireSession />}>
-            <Route path="/owner" element={<ProtectedArea role="owner" />}>
-              <Route index element={<Navigate to="dashboard" replace />} />
-              <Route path=":sectionId" element={<SectionPage />} />
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginRoute />} />
+            <Route element={<RequireSession />}>
+              <Route path="/owner" element={<ProtectedArea role="owner" />}>
+                <Route index element={<Navigate to="dashboard" replace />} />
+                <Route path=":sectionId" element={<SectionPage />} />
+              </Route>
+              <Route path="/staff" element={<ProtectedArea role="staff" />}>
+                <Route index element={<Navigate to="quick-sale" replace />} />
+                <Route path=":sectionId" element={<SectionPage />} />
+              </Route>
             </Route>
-            <Route path="/staff" element={<ProtectedArea role="staff" />}>
-              <Route index element={<Navigate to="quick-sale" replace />} />
-              <Route path=":sectionId" element={<SectionPage />} />
-            </Route>
-          </Route>
-          <Route path="/" element={<LandingRoute />} />
-          <Route path="*" element={<HomeRedirect />} />
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
+            <Route path="/" element={<LandingRoute />} />
+            <Route path="*" element={<HomeRedirect />} />
+          </Routes>
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 
@@ -266,7 +269,10 @@ function LoginPage() {
   return (
     <main className="center-page">
       <section className="login-card">
-        <Link className="login-back-link" to="/">← Back to overview</Link>
+        <div className="login-card-top-row">
+          <Link className="login-back-link" to="/">← Back to overview</Link>
+          <ThemeToggle />
+        </div>
         <BrandMark />
         <p className="eyebrow">SmartStock workspace</p>
         <h1>{registerMode ? "Create Shop Account" : "Welcome back"}</h1>
@@ -430,7 +436,10 @@ function ProtectedArea({ role }) {
             <p className="eyebrow">{user.shop_name || "SmartStock"} · Phase 1</p>
             <span className="topbar-welcome">Hello, {user.name}</span>
           </div>
-          <span className={`role-pill ${role}`}>{role}</span>
+          <div className="topbar-actions">
+            <ThemeToggle />
+            <span className={`role-pill ${role}`}>{role}</span>
+          </div>
         </header>
         <Outlet />
       </main>
