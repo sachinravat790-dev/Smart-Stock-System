@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { LanguageSwitcher, TranslateText } from "./LanguageContext.jsx";
 import { ThemeToggle } from "./ThemeContext.jsx";
 
 const features = [
@@ -168,6 +169,7 @@ export default function LandingPage() {
             <a href="#how-it-works">How it works</a>
           </nav>
           <div className="landing-header-actions">
+            <LanguageSwitcher />
             <ThemeToggle />
             <Link className="landing-signin" to="/login">Sign in</Link>
             <Link className="landing-header-cta" to="/login?mode=register">Create your shop</Link>
@@ -221,8 +223,8 @@ export default function LandingPage() {
               {features.map((feature) => (
                 <article className="landing-feature-card" key={feature.number}>
                   <span className="landing-feature-number">{feature.number}</span>
-                  <h3>{feature.title}</h3>
-                  <p>{feature.description}</p>
+                  <h3><TranslateText value={feature.title} /></h3>
+                  <p><TranslateText value={feature.description} /></p>
                 </article>
               ))}
             </div>
@@ -266,7 +268,9 @@ export default function LandingPage() {
             <div className="landing-section-heading">
               <p className="landing-section-kicker">Your first steps</p>
               <h2>See how your shop gets started.</h2>
-              <p>Review the workflow before creating an account—there is no need to sign up just to explore this overview.</p>
+              <p>
+                <TranslateText value="Review the workflow before creating an account—there is no need to sign up just to explore this overview." />
+              </p>
               <Link className="landing-text-link" to="/login?mode=register">
                 Get started with your shop <span aria-hidden="true">→</span>
               </Link>
@@ -275,7 +279,10 @@ export default function LandingPage() {
               {steps.map((step) => (
                 <article className="landing-step" key={step.number}>
                   <span>{step.number}</span>
-                  <div><h3>{step.title}</h3><p>{step.description}</p></div>
+                  <div>
+                    <h3><TranslateText value={step.title} /></h3>
+                    <p><TranslateText value={step.description} /></p>
+                  </div>
                 </article>
               ))}
             </div>
@@ -297,13 +304,36 @@ export default function LandingPage() {
       </main>
 
       <footer className="landing-footer">
-        <div className="landing-container landing-footer-inner">
-          <Link className="landing-brand" to="/" aria-label="SmartStock home">
-            <span className="landing-brand-mark" aria-hidden="true">SS</span>
-            <span>SmartStock</span>
-          </Link>
-          <p>Simple tools for a better-run shop.</p>
-          <div><a href="#features">Features</a><Link to="/login">Sign in</Link></div>
+        <div className="landing-container">
+          <div className="landing-footer-main">
+            <div className="landing-footer-brand">
+              <Link className="landing-brand" to="/" aria-label="SmartStock home">
+                <span className="landing-brand-mark" aria-hidden="true">SS</span>
+                <span>SmartStock</span>
+              </Link>
+              <p>Simple tools for a better-run shop.</p>
+            </div>
+            <nav className="landing-footer-column" aria-label="Explore SmartStock">
+              <h3>Explore</h3>
+              <a href="#features">Features</a>
+              <a href="#roles">Owner &amp; Staff</a>
+              <a href="#how-it-works">How it works</a>
+            </nav>
+            <nav className="landing-footer-column" aria-label="Account links">
+              <h3>Get started</h3>
+              <Link to="/login?mode=register">Create your shop</Link>
+              <Link to="/login">Sign in</Link>
+            </nav>
+            <div className="landing-footer-column landing-footer-preferences">
+              <h3>Preferences</h3>
+              <LanguageSwitcher />
+              <ThemeToggle />
+            </div>
+          </div>
+          <div className="landing-footer-bottom">
+            <p>© {new Date().getFullYear()} SmartStock. All rights reserved.</p>
+            <p>Made for shop owners and teams.</p>
+          </div>
         </div>
       </footer>
     </div>

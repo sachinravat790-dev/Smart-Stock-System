@@ -18,6 +18,11 @@ and hear the product's saved rack and shelf location.
 Visitors, Owners, and Staff can switch between light and dark appearance; the
 selected theme is saved in the browser.
 
+The interface supports English and Hindi across the public overview,
+sign-in, and Owner/Staff workspaces. The language choice is saved in the
+browser. The landing-page footer includes feature and account links plus
+language and appearance preferences.
+
 ## Technology stack
 
 - Frontend: React, Vite, and Tesseract.js for in-browser label OCR

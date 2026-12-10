@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { translateString } from "./LanguageContext.jsx";
 
 const ThemeContext = createContext(null);
 const storageKey = "smartstock-theme";
@@ -32,11 +33,11 @@ export function ThemeToggle() {
 
   return (
     <button
-      aria-label={`Switch to ${nextTheme} mode`}
+      aria-label={translateString(`Switch to ${nextTheme} mode`)}
       aria-pressed={theme === "dark"}
       className="theme-toggle"
       onClick={toggleTheme}
-      title={`Switch to ${nextTheme} mode`}
+      title={translateString(`Switch to ${nextTheme} mode`)}
       type="button"
     >
       <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>

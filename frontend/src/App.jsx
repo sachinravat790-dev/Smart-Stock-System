@@ -25,6 +25,7 @@ import DashboardPage from "./Dashboard.jsx";
 import ReportsPage from "./Reports.jsx";
 import AIAssistantPage from "./AIAssistant.jsx";
 import LandingPage from "./LandingPage.jsx";
+import { LanguageProvider, LanguageSwitcher, useLanguage } from "./LanguageContext.jsx";
 import { ThemeProvider, ThemeToggle } from "./ThemeContext.jsx";
 import { apiFetch } from "./api.js";
 
@@ -138,26 +139,36 @@ function useAuth() {
 export default function App() {
   return (
     <ThemeProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<LoginRoute />} />
-            <Route element={<RequireSession />}>
-              <Route path="/owner" element={<ProtectedArea role="owner" />}>
-                <Route index element={<Navigate to="dashboard" replace />} />
-                <Route path=":sectionId" element={<SectionPage />} />
-              </Route>
-              <Route path="/staff" element={<ProtectedArea role="staff" />}>
-                <Route index element={<Navigate to="quick-sale" replace />} />
-                <Route path=":sectionId" element={<SectionPage />} />
-              </Route>
-            </Route>
-            <Route path="/" element={<LandingRoute />} />
-            <Route path="*" element={<HomeRedirect />} />
-          </Routes>
-        </AuthProvider>
-      </BrowserRouter>
+      <LanguageProvider>
+        <LocalizedApp />
+      </LanguageProvider>
     </ThemeProvider>
+  );
+}
+
+function LocalizedApp() {
+  useLanguage();
+
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<LoginRoute />} />
+          <Route element={<RequireSession />}>
+            <Route path="/owner" element={<ProtectedArea role="owner" />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path=":sectionId" element={<SectionPage />} />
+            </Route>
+            <Route path="/staff" element={<ProtectedArea role="staff" />}>
+              <Route index element={<Navigate to="quick-sale" replace />} />
+              <Route path=":sectionId" element={<SectionPage />} />
+            </Route>
+          </Route>
+          <Route path="/" element={<LandingRoute />} />
+          <Route path="*" element={<HomeRedirect />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 
@@ -271,7 +282,10 @@ function LoginPage() {
       <section className="login-card">
         <div className="login-card-top-row">
           <Link className="login-back-link" to="/">← Back to overview</Link>
-          <ThemeToggle />
+          <div className="topbar-actions">
+            <LanguageSwitcher />
+            <ThemeToggle />
+          </div>
         </div>
         <BrandMark />
         <p className="eyebrow">SmartStock workspace</p>
@@ -407,7 +421,7 @@ function ProtectedArea({ role }) {
               className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
             >
               <span className="nav-indicator" aria-hidden="true" />
-              {section.label}
+              <TranslateText value={section.label} />
             </NavLink>
           ))}
         </nav>
@@ -437,8 +451,11 @@ function ProtectedArea({ role }) {
             <span className="topbar-welcome">Hello, {user.name}</span>
           </div>
           <div className="topbar-actions">
+            <LanguageSwitcher />
             <ThemeToggle />
-            <span className={`role-pill ${role}`}>{role}</span>
+            <span className={`role-pill ${role}`}>
+              <TranslateText value={role === "owner" ? "Owner" : "Staff"} />
+            </span>
           </div>
         </header>
         <Outlet />
@@ -496,7 +513,7 @@ function SectionPage() {
       <div className="section-heading">
         <div>
           <p className="eyebrow">{user.role === "owner" ? "Owner area" : "Staff area"}</p>
-          <h1>{currentSection.label}</h1>
+          <h1><TranslateText value={currentSection.label} /></h1>
         </div>
         <span className="phase-chip">
           {sectionId === "dashboard"
