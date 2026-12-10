@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api.js";
+import { buildVoiceLocationAnswer, normalizeVoiceProductSearch } from "./voice-search.js";
 
 async function readJson(response) {
   try {
@@ -29,6 +30,12 @@ export default function ProductLocatorPage() {
   const [history, setHistory] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speechLanguage, setSpeechLanguage] = useState("hi-IN");
+  const [voiceMessage, setVoiceMessage] = useState("");
+  const [voiceSearchVersion, setVoiceSearchVersion] = useState(0);
+  const speechRecognition = useRef(null);
+  const voiceLookup = useRef(null);
 
   const loadProducts = useCallback(async (signal) => {
     setLoading(true);
@@ -45,8 +52,21 @@ export default function ProductLocatorPage() {
       const result = await readJson(response);
       if (!response.ok) throw new Error(result.error || "Could not load products.");
       setProducts(result.products);
+      if (voiceLookup.current) {
+        const { query, language } = voiceLookup.current;
+        voiceLookup.current = null;
+        const answer = buildVoiceLocationAnswer(result.products, query, language);
+        setVoiceMessage(answer);
+        speakAnswer(answer, language);
+      }
     } catch (loadError) {
-      if (loadError.name !== "AbortError") setError(loadError.message);
+      if (loadError.name !== "AbortError") {
+        setError(loadError.message);
+        if (voiceLookup.current) {
+          setVoiceMessage("Could not search products right now. Please try again.");
+        }
+        voiceLookup.current = null;
+      }
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -61,7 +81,72 @@ export default function ProductLocatorPage() {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [loadProducts]);
+  }, [loadProducts, voiceSearchVersion]);
+
+  useEffect(() => () => {
+    speechRecognition.current?.abort();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }, []);
+
+  function speakAnswer(answer, language) {
+    if (!("speechSynthesis" in window) || !window.SpeechSynthesisUtterance) return;
+    window.speechSynthesis.cancel();
+    const utterance = new window.SpeechSynthesisUtterance(answer);
+    utterance.lang = language;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function startVoiceSearch() {
+    if (listening) {
+      speechRecognition.current?.stop();
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceMessage("Voice search is not supported in this browser. You can type the product name instead.");
+      return;
+    }
+
+    setError("");
+    setVoiceMessage("");
+    const recognition = new SpeechRecognition();
+    recognition.lang = speechLanguage;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim() || "";
+      const query = normalizeVoiceProductSearch(transcript);
+      if (!query) {
+        setVoiceMessage("I could not identify a product name. Please try again or type the product name.");
+        return;
+      }
+
+      voiceLookup.current = { query, language: speechLanguage };
+      setVoiceMessage(`Heard “${transcript}”. Looking for “${query}”…`);
+      setRack("");
+      setShelf("");
+      setSearch(query);
+      setVoiceSearchVersion((version) => version + 1);
+    };
+    recognition.onerror = (event) => {
+      setVoiceMessage(event.error === "not-allowed"
+        ? "Microphone permission was denied. Allow microphone access and try again."
+        : "Voice search could not hear that. Please try again or type the product name.");
+    };
+    recognition.onend = () => {
+      setListening(false);
+      if (speechRecognition.current === recognition) speechRecognition.current = null;
+    };
+    speechRecognition.current = recognition;
+
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      setVoiceMessage("Could not start voice search. Please try again.");
+    }
+  }
 
   async function openProduct(product) {
     setDetailsLoading(true);
@@ -169,6 +254,8 @@ export default function ProductLocatorPage() {
   }
 
   function clearFilters() {
+    voiceLookup.current = null;
+    setVoiceMessage("");
     setSearch("");
     setRack("");
     setShelf("");
@@ -180,21 +267,49 @@ export default function ProductLocatorPage() {
         <div>
           <h2>Find Product</h2>
           <p className="inventory-subtitle">
-            Search products and see where they are stored.
+            Search by typing or speaking in Hindi/Hinglish or English. Ask “Where is rice?” to hear its saved rack and shelf.
           </p>
         </div>
       </div>
 
       <div className="inventory-filters locator-filters" aria-label="Search products and locations">
-        <label className="search-field">
-          <span>Search products</span>
-          <input
-            type="search"
-            value={search}
-            placeholder="Name, barcode, category, or brand"
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
+        <div className="search-field locator-search-field">
+          <label htmlFor="locator-product-search">Search products or ask by voice</label>
+          <div className="locator-search-control">
+            <input
+              id="locator-product-search"
+              type="search"
+              value={search}
+              placeholder="Name, barcode, category, or brand"
+              onChange={(event) => {
+                voiceLookup.current = null;
+                setVoiceMessage("");
+                setSearch(event.target.value);
+              }}
+            />
+            <button
+              className={`secondary-button locator-voice-button${listening ? " listening" : ""}`}
+              disabled={loading}
+              onClick={startVoiceSearch}
+              aria-label={listening ? "Stop voice search" : "Start voice search"}
+              type="button"
+            >
+              {listening ? "Stop" : "Speak"}
+            </button>
+          </div>
+          <select
+            aria-label="Voice search language"
+            value={speechLanguage}
+            onChange={(event) => setSpeechLanguage(event.target.value)}
+            disabled={listening}
+          >
+            <option value="hi-IN">Hindi / Hinglish</option>
+            <option value="en-IN">English (India)</option>
+          </select>
+          <small className="locator-voice-privacy">
+            Browser speech recognition may process audio online; SmartStock receives only the recognized words.
+          </small>
+        </div>
         <label>
           <span>Rack</span>
           <input
@@ -220,6 +335,7 @@ export default function ProductLocatorPage() {
 
       {error && <p className="inventory-error" role="alert">{error}</p>}
       {notice && <p className="locator-notice" role="status">{notice}</p>}
+      {voiceMessage && <p className="locator-voice-message" role="status">{voiceMessage}</p>}
 
       <div className="inventory-table-wrap">
         <table className="inventory-table locator-table">

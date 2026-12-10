@@ -349,6 +349,13 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
 .product-image-preview { display: block; max-width: 100%; max-height: 220px; margin: 0 auto 16px; object-fit: contain; }
 
 .locator-filters { grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(140px, 1fr)) auto; }
+.locator-search-field { display: grid; min-width: 0; gap: 6px; color: #536a72; font-size: 11px; font-weight: 700; }
+.locator-search-control { display: flex; min-width: 0; gap: 7px; }
+.locator-search-control input { min-width: 0; flex: 1 1 auto; }
+.locator-voice-button { flex: 0 0 auto; min-height: 38px; margin: 0; padding: 0 12px; }
+.locator-voice-button.listening { border-color: #e6b7b3; background: #fff3f2; color: #a33e36; }
+.locator-voice-privacy { color: #829399; font-size: 10px; font-weight: 400; line-height: 1.4; }
+.locator-voice-message { margin: -4px 0 12px; color: #34694e; font-size: 12px; line-height: 1.5; }
 .locator-table { min-width: 1100px; }
 .locator-actions { display: flex; align-items: center; gap: 10px; }
 .location-status { display: inline-flex; padding: 5px 8px; border-radius: 99px; background: #f0f3f4; color: #607780; font-size: 10px; font-weight: 700; white-space: nowrap; }

@@ -8,6 +8,9 @@ The public home page explains SmartStock's shop-management features before
 visitors create an account. Visitors can explore the overview, create a shop
 account, or sign in to an existing workspace.
 
+Owners and Staff can search for products by voice in Hindi/Hinglish or English
+and hear the product's saved rack and shelf location.
+
 ## Technology stack
 
 - Frontend: React, Vite, and Tesseract.js for in-browser label OCR

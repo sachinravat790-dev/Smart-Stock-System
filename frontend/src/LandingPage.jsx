@@ -5,7 +5,7 @@ const features = [
     number: "01",
     title: "Know what is on your shelves",
     description:
-      "Keep product details, barcodes, locations, and stock levels together. Spot low or expiring items before they become a surprise.",
+      "Keep product details, barcodes, locations, and stock levels together. Search by voice in Hindi or English and hear where an item is stored.",
   },
   {
     number: "02",
