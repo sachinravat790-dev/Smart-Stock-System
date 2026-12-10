@@ -69,6 +69,34 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
   outline: none;
 }
 .login-form input:focus { border-color: #28a773; box-shadow: 0 0 0 3px rgb(40 167 115 / 12%); }
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.password-input-wrap input {
+  width: 100%;
+  padding-right: 75px;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 10px;
+  border: 0;
+  background: transparent;
+  color: #11734e;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px;
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid #28a773;
+  border-radius: 6px;
+}
 .primary-button {
   min-height: 48px;
   margin-top: 14px;
