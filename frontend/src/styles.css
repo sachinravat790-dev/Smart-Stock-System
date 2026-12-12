@@ -379,6 +379,17 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
 .sale-barcode-form label, .sale-name-search label, .sale-add-controls label { display: grid; gap: 6px; color: #536a72; font-size: 11px; font-weight: 700; }
 .sale-barcode-form input, .sale-name-search input, .sale-add-controls input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #dce5e8; border-radius: 9px; background: white; color: #243c45; font-size: 14px; }
 .sale-barcode-form .primary-button, .sale-name-search .secondary-button, .sale-add-controls .primary-button { min-height: 44px; margin: 0; padding: 0 16px; }
+.sale-assisted-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; }
+.sale-assisted-controls .secondary-button { min-height: 42px; margin: 0; padding: 0 14px; }
+.sale-voice-language { display: grid; min-width: 165px; gap: 6px; color: #536a72; font-size: 11px; font-weight: 700; }
+.sale-voice-language select { min-height: 42px; padding: 0 10px; border: 1px solid #dce5e8; border-radius: 9px; background: white; color: #243c45; font-size: 13px; }
+.sale-voice-privacy { display: block; margin-top: 8px; color: #829399; font-size: 10px; line-height: 1.5; }
+.sale-assistant-message { margin: 10px 0 0; padding: 10px 12px; border: 1px solid #d7e9dd; border-radius: 9px; background: #f2f8f4; color: #286347; font-size: 12px; line-height: 1.5; }
+.sale-voice-button.listening { border-color: #b94a40; background: #fff2f0; color: #9e342c; }
+.sale-scanner-panel { display: grid; justify-items: start; gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid #dce5e8; border-radius: 10px; background: #f7faf8; }
+.sale-scanner-panel[hidden] { display: none; }
+.sale-scanner-video { display: block; width: min(100%, 560px); max-height: 360px; border-radius: 8px; background: #101715; object-fit: contain; }
+.sale-scanner-panel p { margin: 0; color: #536a72; font-size: 12px; line-height: 1.5; }
 .sale-name-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #edf1f2; }
 .sale-search-results { display: grid; gap: 7px; margin-top: 12px; }
 .sale-search-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #e2e9ec; border-radius: 9px; background: #fff; color: #536a72; font-size: 12px; text-align: left; }
@@ -653,6 +664,9 @@ h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.025em; }
   .sale-card { padding: 18px 14px; }
   .sale-barcode-form, .sale-name-search { grid-template-columns: 1fr; }
   .sale-barcode-form .primary-button, .sale-name-search .secondary-button { width: 100%; }
+  .sale-assisted-controls { align-items: stretch; flex-direction: column; }
+  .sale-assisted-controls .secondary-button { width: 100%; }
+  .sale-voice-language { min-width: 0; width: 100%; }
   .sale-search-result { align-items: start; flex-direction: column; }
   .sale-add-controls { align-items: stretch; flex-direction: column; }
   .sale-add-controls label { width: 100%; }
@@ -1018,6 +1032,7 @@ html[data-theme="dark"] .profile-photo-field,
 html[data-theme="dark"] .sale-barcode-form label,
 html[data-theme="dark"] .sale-name-search label,
 html[data-theme="dark"] .sale-add-controls label,
+html[data-theme="dark"] .sale-voice-language,
 html[data-theme="dark"] .audit-product-search label,
 html[data-theme="dark"] .audit-form-fields label,
 html[data-theme="dark"] .payment-filter-form label,
@@ -1028,6 +1043,27 @@ html[data-theme="dark"] .reports-custom-range label,
 html[data-theme="dark"] .sale-checkout legend {
   color: var(--theme-muted);
 }
+html[data-theme="dark"] .sale-voice-language select {
+  border-color: var(--theme-border-soft);
+  background: var(--theme-raised);
+  color: var(--theme-text);
+}
+html[data-theme="dark"] .sale-assistant-message {
+  border-color: var(--theme-border-soft);
+  background: var(--theme-raised);
+  color: var(--theme-green);
+}
+html[data-theme="dark"] .sale-voice-button.listening {
+  border-color: #69413c;
+  background: #3a2421;
+  color: var(--theme-red);
+}
+html[data-theme="dark"] .sale-scanner-panel {
+  border-color: var(--theme-border-soft);
+  background: var(--theme-raised);
+}
+html[data-theme="dark"] .sale-scanner-panel p { color: var(--theme-muted); }
+html[data-theme="dark"] .sale-voice-privacy { color: var(--theme-muted); }
 
 html[data-theme="dark"] .nav-link { color: #bac9c0; }
 html[data-theme="dark"] .nav-link:hover,

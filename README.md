@@ -310,6 +310,15 @@ Every sale records the authenticated user and database timestamp, and items
 retain their sale-time unit price and subtotal. Owner can view sale history
 and details; Staff can sell and view the receipt for the sale they submit.
 
+Quick Sale also supports camera barcode scanning (HTTPS or localhost and
+camera permission required) while keeping manual barcode entry available.
+Voice input supports Hindi/Hinglish and English; a unique exact product match
+adds the requested quantity after the existing stock checks, while ambiguous
+results require product selection. Expired products still require explicit
+confirmation. Voice never chooses payment or completes a sale. Browser speech
+recognition may process audio online; SmartStock receives only the recognized
+words.
+
 Sales APIs:
 
 - `GET /api/sales/product/:barcode` — barcode lookup.

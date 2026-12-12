@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api.js";
+import { normalizeVoiceProductName, parseVoiceSaleCommand } from "./voice-sale.js";
 
 const paymentMethods = ["CASH", "UPI", "CARD"];
 
@@ -64,7 +65,18 @@ export default function QuickSalePage({ isOwner = false }) {
   const [historyError, setHistoryError] = useState("");
   const [selectedSale, setSelectedSale] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [speechLanguage, setSpeechLanguage] = useState("hi-IN");
+  const [listening, setListening] = useState(false);
+  const [voiceMessage, setVoiceMessage] = useState("");
+  const [pendingVoiceQuantity, setPendingVoiceQuantity] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMessage, setScannerMessage] = useState("");
   const barcodeInput = useRef(null);
+  const speechRecognition = useRef(null);
+  const videoPreview = useRef(null);
+  const scannerControls = useRef(null);
+  const scannerAttempt = useRef(0);
+  const scanHandled = useRef(false);
 
   const loadSales = useCallback(async (signal) => {
     if (!isOwner) return;
@@ -93,9 +105,14 @@ export default function QuickSalePage({ isOwner = false }) {
     return () => controller.abort();
   }, [isOwner, loadSales]);
 
-  async function findByBarcode(event) {
-    event.preventDefault();
-    const value = barcode.trim();
+  useEffect(() => () => {
+    speechRecognition.current?.abort();
+    scannerAttempt.current += 1;
+    scannerControls.current?.stop();
+  }, []);
+
+  async function lookupBarcode(value, { scanned = false } = {}) {
+    setBarcode(value);
     setError("");
     setNotice("");
     setNotFound(false);
@@ -121,12 +138,18 @@ export default function QuickSalePage({ isOwner = false }) {
       if (!response.ok) throw new Error(result.error || "Could not find product.");
       setProduct(result.product);
       setQuantity("1");
+      if (scanned) setNotice("Barcode scanned. Review the product details before adding it.");
     } catch (lookupError) {
       setError(lookupError.message);
     } finally {
       setSearching(false);
       barcodeInput.current?.focus();
     }
+  }
+
+  function findByBarcode(event) {
+    event.preventDefault();
+    void lookupBarcode(barcode.trim());
   }
 
   async function searchByName(event) {
@@ -139,6 +162,7 @@ export default function QuickSalePage({ isOwner = false }) {
       return;
     }
     setSearchingNames(true);
+    setPendingVoiceQuantity("");
     try {
       const response = await apiFetch(`/api/sales/products?search=${encodeURIComponent(value)}`, {
         credentials: "same-origin",
@@ -154,35 +178,34 @@ export default function QuickSalePage({ isOwner = false }) {
     }
   }
 
-  function addToCart(event) {
-    event.preventDefault();
+  function addProductToCart(selectedProduct, requestedQuantity, allowExpired) {
     setError("");
     setNotice("");
-    if (!product) return;
-    if (!/^\d+$/.test(quantity.trim()) || Number(quantity) < 1) {
+    if (!selectedProduct) return false;
+    if (!/^\d+$/.test(String(requestedQuantity).trim()) || Number(requestedQuantity) < 1) {
       setError("Sale quantity must be a positive whole number.");
-      return;
+      return false;
     }
-    if (product.expiry_status === "EXPIRED" && !expiredConfirmed) {
+    if (selectedProduct.expiry_status === "EXPIRED" && !allowExpired) {
       setError("Confirm the expired-product warning before adding this product to the sale.");
-      return;
+      return false;
     }
-    const requested = Number(quantity);
-    const existing = cart.find((item) => item.product_id === product.product_id);
+    const requested = Number(requestedQuantity);
+    const existing = cart.find((item) => item.product_id === selectedProduct.product_id);
     const combined = requested + (existing?.quantity ?? 0);
-    if (product.current_stock === 0) {
+    if (selectedProduct.current_stock === 0) {
       setError("Out of stock.");
-      return;
+      return false;
     }
-    if (combined > product.current_stock) {
-      setError(`Only ${Math.max(product.current_stock - (existing?.quantity ?? 0), 0)} items available to add.`);
-      return;
+    if (combined > selectedProduct.current_stock) {
+      setError(`Only ${Math.max(selectedProduct.current_stock - (existing?.quantity ?? 0), 0)} items available to add.`);
+      return false;
     }
     setCart((current) => {
-      const item = current.find((entry) => entry.product_id === product.product_id);
-      if (!item) return [...current, { ...product, quantity: requested }];
+      const item = current.find((entry) => entry.product_id === selectedProduct.product_id);
+      if (!item) return [...current, { ...selectedProduct, quantity: requested }];
       return current.map((entry) =>
-        entry.product_id === product.product_id
+        entry.product_id === selectedProduct.product_id
           ? { ...entry, quantity: entry.quantity + requested }
           : entry,
       );
@@ -191,10 +214,180 @@ export default function QuickSalePage({ isOwner = false }) {
     setExpiredConfirmed(false);
     setBarcode("");
     setQuantity("1");
+    setPendingVoiceQuantity("");
     setSearchResults([]);
     setNotFound(false);
-    setNotice(`${product.product_name} added to cart.`);
+    setNotice(`${selectedProduct.product_name} added to cart.`);
     barcodeInput.current?.focus();
+    return true;
+  }
+
+  function addToCart(event) {
+    event.preventDefault();
+    addProductToCart(product, quantity, expiredConfirmed);
+  }
+
+  async function searchVoiceSale(transcript) {
+    const parsed = parseVoiceSaleCommand(transcript);
+    if (!parsed) {
+      setVoiceMessage("I could not identify a product name. Please try again or search by name.");
+      return;
+    }
+
+    setError("");
+    setNotice("");
+    setNotFound(false);
+    setProduct(null);
+    setExpiredConfirmed(false);
+    setSearchResults([]);
+    setSearchTerm(parsed.query);
+    setVoiceMessage(`Heard “${transcript}”. Looking for “${parsed.query}”…`);
+    setSearchingNames(true);
+    try {
+      const response = await apiFetch(
+        `/api/sales/products?search=${encodeURIComponent(parsed.query)}`,
+        { credentials: "same-origin" },
+      );
+      const result = await readJson(response);
+      if (!response.ok) throw new Error(result.error || "Could not search products.");
+
+      const exactMatches = result.products.filter(
+        (candidate) => normalizeVoiceProductName(candidate.product_name) === normalizeVoiceProductName(parsed.query),
+      );
+      if (exactMatches.length === 1) {
+        const candidate = exactMatches[0];
+        setProduct(candidate);
+        setQuantity(String(parsed.quantity));
+        setSearchResults([]);
+        setPendingVoiceQuantity("");
+        if (candidate.expiry_status === "EXPIRED") {
+          setVoiceMessage(`Found ${candidate.product_name}. Review the expiry warning and confirm before adding it.`);
+          setNotice("Expired products require your confirmation before they can be added.");
+        } else if (addProductToCart(candidate, String(parsed.quantity), false)) {
+          setVoiceMessage(`${candidate.product_name} added to the cart. Choose payment and complete the sale manually when ready.`);
+        } else {
+          setVoiceMessage(`Found ${candidate.product_name}, but it could not be added. Review the message above.`);
+        }
+        return;
+      }
+
+      setSearchResults(result.products);
+      setPendingVoiceQuantity(String(parsed.quantity));
+      setNotFound(result.products.length === 0);
+      setVoiceMessage(result.products.length
+        ? `Found ${result.products.length} possible matches. Select the correct product; quantity ${parsed.quantity} is ready.`
+        : `No products matched “${parsed.query}”. Try another product name or search manually.`);
+      if (!result.products.length) setNotice("No matching products found.");
+    } catch (searchError) {
+      setError(searchError.message);
+      setVoiceMessage("Voice search could not find a product. Please try again or search manually.");
+    } finally {
+      setSearchingNames(false);
+    }
+  }
+
+  function startVoiceSale() {
+    if (listening) {
+      speechRecognition.current?.stop();
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceMessage("Voice input is not supported in this browser. You can search by typing instead.");
+      return;
+    }
+
+    setError("");
+    setVoiceMessage("");
+    const recognition = new SpeechRecognition();
+    recognition.lang = speechLanguage;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim() || "";
+      void searchVoiceSale(transcript);
+    };
+    recognition.onerror = (event) => {
+      setVoiceMessage(event.error === "not-allowed" || event.error === "service-not-allowed"
+        ? "Microphone permission was denied. Allow microphone access and try again."
+        : "Voice input could not hear that. Please try again or search by typing.");
+    };
+    recognition.onend = () => {
+      setListening(false);
+      if (speechRecognition.current === recognition) speechRecognition.current = null;
+    };
+    speechRecognition.current = recognition;
+
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      setVoiceMessage("Could not start voice input. Please try again.");
+    }
+  }
+
+  function stopBarcodeScanner() {
+    scannerAttempt.current += 1;
+    scannerControls.current?.stop();
+    scannerControls.current = null;
+    setScannerOpen(false);
+    setScannerMessage("");
+  }
+
+  async function startBarcodeScanner() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setScannerOpen(true);
+      setScannerMessage("Camera access is unavailable. Use the barcode field to enter the code manually.");
+      return;
+    }
+    if (!window.isSecureContext) {
+      setScannerOpen(true);
+      setScannerMessage("Camera scanning requires HTTPS or localhost. You can still enter the barcode manually.");
+      return;
+    }
+
+    setError("");
+    setScannerOpen(true);
+    setScannerMessage("Requesting camera access…");
+    scanHandled.current = false;
+    const attempt = ++scannerAttempt.current;
+    try {
+      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      if (attempt !== scannerAttempt.current) return;
+      const reader = new BrowserMultiFormatReader();
+      const controls = await reader.decodeFromVideoDevice(
+        undefined,
+        videoPreview.current,
+        (result) => {
+          if (!result || attempt !== scannerAttempt.current || scanHandled.current) return;
+          scanHandled.current = true;
+          const value = result.getText().trim();
+          stopBarcodeScanner();
+          if (!value) {
+            setError("The camera could not read a barcode. Try again or enter it manually.");
+            return;
+          }
+          void lookupBarcode(value, { scanned: true });
+        },
+      );
+      if (attempt !== scannerAttempt.current) {
+        controls.stop();
+      } else {
+        scannerControls.current = controls;
+        setScannerMessage("Camera is on. Point it at a product barcode.");
+      }
+    } catch (cameraError) {
+      if (attempt !== scannerAttempt.current) return;
+      const cameraMessage = cameraError.name === "NotAllowedError" || cameraError.name === "PermissionDeniedError"
+        ? "Camera permission was denied. Allow camera access or enter the barcode manually."
+        : cameraError.name === "NotFoundError" || cameraError.name === "DevicesNotFoundError"
+          ? "No camera was found. Enter the barcode manually instead."
+          : cameraError.name === "NotReadableError" || cameraError.name === "TrackStartError"
+            ? "The camera is unavailable or already in use. Enter the barcode manually or try again."
+            : "Could not start the camera. Enter the barcode manually or try again.";
+      setScannerMessage(cameraMessage);
+    }
   }
 
   function adjustCartItem(productId, change) {
@@ -326,7 +519,7 @@ export default function QuickSalePage({ isOwner = false }) {
           <div className="inventory-toolbar">
             <div>
               <h2>Quick Sale</h2>
-              <p className="inventory-subtitle">Scan or enter a product barcode to start a sale.</p>
+              <p className="inventory-subtitle">Scan a barcode, search by name, or speak a product and quantity.</p>
             </div>
           </div>
 
@@ -351,6 +544,50 @@ export default function QuickSalePage({ isOwner = false }) {
                 {searching ? "Searching…" : "Search barcode"}
               </button>
             </form>
+            <div className="sale-assisted-controls">
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={scannerOpen ? stopBarcodeScanner : startBarcodeScanner}
+                aria-pressed={scannerOpen}
+              >
+                {scannerOpen ? "Close camera" : "Scan with camera"}
+              </button>
+              <button
+                className={`secondary-button sale-voice-button${listening ? " listening" : ""}`}
+                type="button"
+                onClick={startVoiceSale}
+                aria-pressed={listening}
+                disabled={searchingNames}
+              >
+                {listening ? "Stop listening" : "Speak product & quantity"}
+              </button>
+              <label className="sale-voice-language">
+                Voice language
+                <select
+                  aria-label="Voice input language"
+                  value={speechLanguage}
+                  onChange={(event) => setSpeechLanguage(event.target.value)}
+                  disabled={listening}
+                >
+                  <option value="hi-IN">Hindi / Hinglish</option>
+                  <option value="en-IN">English (India)</option>
+                </select>
+              </label>
+            </div>
+            <small className="sale-voice-privacy">
+              Try “add 2 packets of rice” or “दो पैकेट चावल”. Browser speech recognition may process audio online; SmartStock receives only the recognized words.
+            </small>
+            {voiceMessage && <p className="sale-assistant-message" role="status">{voiceMessage}</p>}
+            <div className="sale-scanner-panel" hidden={!scannerOpen}>
+              <video ref={videoPreview} className="sale-scanner-video" autoPlay muted playsInline />
+              <p role="status">{scannerMessage}</p>
+              {scannerOpen && (
+                <button className="text-button" type="button" onClick={stopBarcodeScanner}>
+                  Stop camera
+                </button>
+              )}
+            </div>
             {(notFound || searchResults.length > 0) && (
               <form className="sale-name-search" onSubmit={searchByName}>
                 <label className="search-field">
@@ -359,7 +596,11 @@ export default function QuickSalePage({ isOwner = false }) {
                     type="search"
                     value={searchTerm}
                     placeholder="Name, barcode, category, or brand"
-                    onChange={(event) => setSearchTerm(event.target.value)}
+                    onChange={(event) => {
+                      setPendingVoiceQuantity("");
+                      setVoiceMessage("");
+                      setSearchTerm(event.target.value);
+                    }}
                   />
                 </label>
                 <button className="secondary-button" disabled={searchingNames}>
@@ -376,7 +617,8 @@ export default function QuickSalePage({ isOwner = false }) {
                     onClick={() => {
                       setProduct(result);
                       setExpiredConfirmed(false);
-                      setQuantity("1");
+                      setQuantity(pendingVoiceQuantity || "1");
+                      setPendingVoiceQuantity("");
                       setError("");
                     }}
                   >
